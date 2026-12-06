@@ -39,3 +39,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Prisma Skills & Generated Files
+.claude/
+.cursor/
+.devin/
+.agents/
+prisma/contract.json
+prisma/contract.d.ts
+migrations/snapshots/
+prisma/image.png
