@@ -1,0 +1,476 @@
+import { randomBytes } from "node:crypto";
+import { AreaFareRevisionStatus, Prisma } from "@prisma/client";
+import { connection, NextResponse } from "next/server";
+import { z } from "zod";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/db";
+import { createOrderSchema, isValidCustomerPhone } from "@/lib/order-validation";
+import { recordOrderNotification } from "@/lib/order-notifications";
+import {
+  getCurrentApprovedPairPrice,
+  lookupApprovedPairFare,
+} from "@/lib/area-fare-pairs";
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
+  );
+}
+
+function isSerializableConflict(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2034"
+  );
+}
+
+function isSameOrder(
+  order: {
+    details: string | null;
+    pickupGovernorateName: string;
+    pickupAreaId: number | null;
+    pickupAreaName: string | null;
+    pickupAddress: string | null;
+    pickupLat: unknown;
+    pickupLng: unknown;
+    dropoffGovernorateName: string;
+    dropoffAreaId: number | null;
+    dropoffAreaName: string | null;
+    dropoffAddress: string | null;
+    dropoffLat: unknown;
+    dropoffLng: unknown;
+  },
+  input: {
+    orderDetails: string | null;
+    governorateName: string;
+    pickupAreaId: number;
+    pickupArea: string | null;
+    pickupDetails: string | null;
+    pickupLat: number | null;
+    pickupLng: number | null;
+    dropoffAreaId: number;
+    dropoffArea: string | null;
+    dropoffDetails: string | null;
+    dropoffLat: number | null;
+    dropoffLng: number | null;
+  },
+) {
+  const asNumber = (value: unknown) => (value === null ? null : Number(value));
+
+  return (
+    order.details === input.orderDetails &&
+    order.pickupGovernorateName === input.governorateName &&
+    (order.pickupAreaId === input.pickupAreaId ||
+      (order.pickupAreaId === null && order.pickupAreaName === input.pickupArea)) &&
+    order.pickupAreaName === input.pickupArea &&
+    order.pickupAddress === input.pickupDetails &&
+    asNumber(order.pickupLat) === input.pickupLat &&
+    asNumber(order.pickupLng) === input.pickupLng &&
+    order.dropoffGovernorateName === input.governorateName &&
+    (order.dropoffAreaId === input.dropoffAreaId ||
+      (order.dropoffAreaId === null && order.dropoffAreaName === input.dropoffArea)) &&
+    order.dropoffAreaName === input.dropoffArea &&
+    order.dropoffAddress === input.dropoffDetails &&
+    asNumber(order.dropoffLat) === input.dropoffLat &&
+    asNumber(order.dropoffLng) === input.dropoffLng
+  );
+}
+
+function createOrderNumber() {
+  return `ORD-${new Date().getFullYear()}-${randomBytes(8).toString("hex").toUpperCase()}`;
+}
+
+export async function GET() {
+  await connection();
+
+  let email: string | null | undefined;
+
+  try {
+    const session = await auth();
+    email = session?.user?.email;
+  } catch (error) {
+    console.error("Failed to authenticate order-history request:", error);
+    return NextResponse.json({ error: "تعذر التحقق من تسجيل الدخول." }, { status: 500 });
+  }
+
+  if (!email) {
+    return NextResponse.json({ error: "يرجى تسجيل الدخول لمتابعة الطلبات." }, { status: 401 });
+  }
+
+  try {
+    const customer = await prisma.customer.findUnique({
+      where: { email },
+      select: { id: true, isActive: true },
+    });
+    if (!customer || !customer.isActive) {
+      return NextResponse.json({ error: "حساب العميل غير متاح." }, { status: 403 });
+    }
+
+    const orders = await prisma.order.findMany({
+      where: { customerId: customer.id },
+      select: {
+        id: true,
+        orderNumber: true,
+        createdAt: true,
+        details: true,
+        pickupGovernorateName: true,
+        pickupAreaName: true,
+        pickupAddress: true,
+        pickupSource: true,
+        dropoffGovernorateName: true,
+        dropoffAreaName: true,
+        dropoffAddress: true,
+        dropoffSource: true,
+        status: { select: { code: true, nameAr: true } },
+        history: {
+          select: {
+            createdAt: true,
+            note: true,
+            status: { select: { code: true, nameAr: true } },
+          },
+          orderBy: { createdAt: "asc" },
+        },
+        courier: { select: { fullName: true, phone: true } },
+        rating: { select: { stars: true, comment: true, createdAt: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json(
+      {
+        orders: orders.map((order) => ({
+          ...order,
+          createdAt: order.createdAt.toISOString(),
+          history: order.history.map((entry) => ({
+            ...entry,
+            createdAt: entry.createdAt.toISOString(),
+          })),
+          rating: order.rating
+            ? { ...order.rating, createdAt: order.rating.createdAt.toISOString() }
+            : null,
+        })),
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    console.error("Failed to load customer orders:", error);
+    return NextResponse.json({ error: "تعذر تحميل طلباتك." }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  let email: string | null | undefined;
+
+  try {
+    const session = await auth();
+    email = session?.user?.email;
+  } catch (error) {
+    console.error("Failed to authenticate order request:", error);
+    return NextResponse.json({ error: "تعذر التحقق من تسجيل الدخول." }, { status: 500 });
+  }
+
+  if (!email) {
+    return NextResponse.json({ error: "يرجى تسجيل الدخول لإنشاء طلب." }, { status: 401 });
+  }
+
+  let customer: { id: string; isActive: boolean; phone: string | null } | null;
+  try {
+    customer = await prisma.customer.findUnique({
+      where: { email },
+      select: { id: true, isActive: true, phone: true },
+    });
+  } catch (error) {
+    console.error("Failed to load order customer:", error);
+    return NextResponse.json({ error: "تعذر التحقق من حساب العميل." }, { status: 500 });
+  }
+  if (!customer || !customer.isActive) {
+    return NextResponse.json({ error: "حساب العميل غير متاح." }, { status: 403 });
+  }
+  if (!isValidCustomerPhone(customer.phone)) {
+    return NextResponse.json(
+      {
+        error: "أكمل بيانات حسابك وأضف رقم هاتف مصريًا صحيحًا قبل إنشاء الطلب.",
+        code: "PROFILE_INCOMPLETE",
+      },
+      { status: 409 },
+    );
+  }
+
+  const idempotencyKey = request.headers.get("Idempotency-Key");
+  if (!idempotencyKey || !z.string().uuid().safeParse(idempotencyKey).success) {
+    return NextResponse.json({ error: "مفتاح الطلب غير صالح." }, { status: 400 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "بيانات الطلب ليست بصيغة JSON صحيحة." }, { status: 400 });
+  }
+
+  const parsed = createOrderSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "تحقق من بيانات الاستلام والتسليم ثم حاول مرة أخرى." },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const operatingGovernorate = await prisma.governorate.findUnique({
+      where: { nameAr: "السويس" },
+      select: { id: true, nameAr: true, isActive: true },
+    });
+    if (!operatingGovernorate?.isActive) {
+      return NextResponse.json(
+        { error: "محافظة السويس غير متاحة حاليًا." },
+        { status: 409 },
+      );
+    }
+
+    const [pickupArea, dropoffArea] = await Promise.all([
+      parsed.data.pickupAreaId
+        ? prisma.area.findFirst({
+            where: {
+              id: parsed.data.pickupAreaId,
+              isActive: true,
+              governorateId: operatingGovernorate.id,
+            },
+            select: { id: true, nameAr: true },
+          })
+        : Promise.resolve(null),
+      parsed.data.dropoffAreaId
+        ? prisma.area.findFirst({
+            where: {
+              id: parsed.data.dropoffAreaId,
+              isActive: true,
+              governorateId: operatingGovernorate.id,
+            },
+            select: { id: true, nameAr: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (!pickupArea || !dropoffArea) {
+      return NextResponse.json(
+        { error: "إحدى المناطق المحددة لا تتبع محافظة السويس أو لم تعد متاحة." },
+        { status: 400 },
+      );
+    }
+
+    const orderInput = {
+      orderDetails: parsed.data.orderDetails || null,
+      governorateName: operatingGovernorate.nameAr,
+      pickupAreaId: pickupArea.id,
+      pickupArea: pickupArea.nameAr,
+      pickupDetails: parsed.data.pickupDetails || null,
+      pickupLat: parsed.data.pickupLat,
+      pickupLng: parsed.data.pickupLng,
+      dropoffAreaId: dropoffArea.id,
+      dropoffArea: dropoffArea.nameAr,
+      dropoffDetails: parsed.data.dropoffDetails || null,
+      dropoffLat: parsed.data.dropoffLat,
+      dropoffLng: parsed.data.dropoffLng,
+    };
+
+    const existing = await prisma.order.findFirst({
+      where: { customerId: customer.id, idempotencyKey },
+    });
+    if (existing) {
+      if (!isSameOrder(existing, orderInput)) {
+        return NextResponse.json(
+          { error: "استخدمت هذا المفتاح لبيانات مختلفة. أعد إرسال الطلب بمفتاح جديد." },
+          { status: 409 },
+        );
+      }
+      return NextResponse.json({ orderNumber: existing.orderNumber }, { status: 200 });
+    }
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        const creation = await prisma.$transaction(
+          async (transaction) => {
+            const transactionGovernorate = await transaction.governorate.findUnique({
+              where: { id: operatingGovernorate.id },
+              select: { isActive: true },
+            });
+            if (!transactionGovernorate?.isActive) {
+              return { kind: "governorate-unavailable" as const };
+            }
+
+            const transactionAreas = await transaction.area.findMany({
+              where: {
+                id: { in: [orderInput.pickupAreaId, orderInput.dropoffAreaId] },
+                isActive: true,
+                governorateId: operatingGovernorate.id,
+              },
+              select: { id: true },
+            });
+            const selectedAreaCount = new Set([
+              orderInput.pickupAreaId,
+              orderInput.dropoffAreaId,
+            ]).size;
+            if (transactionAreas.length !== selectedAreaCount) {
+              return { kind: "area-unavailable" as const };
+            }
+
+            const farePriceEgp = await lookupApprovedPairFare(
+              orderInput.pickupAreaId,
+              orderInput.dropoffAreaId,
+              async (pair) => {
+                const fare = await transaction.areaFare.findUnique({
+                  where: { lowerAreaId_upperAreaId: pair },
+                  select: {
+                    currentPriceEgp: true,
+                    revisions: {
+                      where: { status: AreaFareRevisionStatus.APPROVED },
+                      orderBy: { reviewedAt: "desc" },
+                      take: 1,
+                      select: { priceEgp: true },
+                    },
+                  },
+                });
+                const approvedPrice = fare?.revisions[0]?.priceEgp;
+                return getCurrentApprovedPairPrice(
+                  fare?.currentPriceEgp?.toFixed(2) ?? null,
+                  approvedPrice?.toFixed(2) ?? null,
+                );
+              },
+            );
+            if (!farePriceEgp) {
+              return { kind: "fare-unavailable" as const };
+            }
+            if (
+              parsed.data.expectedFarePriceEgp &&
+              parsed.data.expectedFarePriceEgp !== farePriceEgp
+            ) {
+              return { kind: "fare-changed" as const, farePriceEgp };
+            }
+
+            const receivedStatus = await transaction.orderStatus.findUnique({
+              where: { code: "received" },
+            });
+            if (!receivedStatus) {
+              throw new Error('Order status "received" is not configured.');
+            }
+
+            const createdOrder = await transaction.order.create({
+              data: {
+                orderNumber: createOrderNumber(),
+                customerId: customer.id,
+                statusId: receivedStatus.id,
+                details: orderInput.orderDetails,
+                pickupGovernorateName: orderInput.governorateName,
+                pickupAreaId: orderInput.pickupAreaId,
+                pickupAreaName: orderInput.pickupArea,
+                pickupAddress: orderInput.pickupDetails,
+                pickupLat: orderInput.pickupLat,
+                pickupLng: orderInput.pickupLng,
+                pickupSource: orderInput.pickupLat === null ? "manual" : "gps",
+                dropoffGovernorateName: orderInput.governorateName,
+                dropoffAreaId: orderInput.dropoffAreaId,
+                dropoffAreaName: orderInput.dropoffArea,
+                dropoffAddress: orderInput.dropoffDetails,
+                dropoffLat: orderInput.dropoffLat,
+                dropoffLng: orderInput.dropoffLng,
+                dropoffSource: orderInput.dropoffLat === null ? "manual" : "gps",
+                farePriceEgp: new Prisma.Decimal(farePriceEgp),
+                idempotencyKey,
+              },
+            });
+
+            await transaction.orderStatusHistory.create({
+              data: {
+                orderId: createdOrder.id,
+                statusId: receivedStatus.id,
+                note: "تم استلام الطلب",
+              },
+            });
+
+            return {
+              kind: "created" as const,
+              createdOrder,
+              farePriceEgp,
+            };
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+
+        if (creation.kind === "governorate-unavailable") {
+          return NextResponse.json(
+            { error: "محافظة السويس غير متاحة حاليًا." },
+            { status: 409 },
+          );
+        }
+        if (creation.kind === "area-unavailable") {
+          return NextResponse.json(
+            { error: "إحدى المنطقتين لم تعد نشطة. حدّث قائمة المناطق." },
+            { status: 409 },
+          );
+        }
+        if (creation.kind === "fare-unavailable") {
+          return NextResponse.json(
+            {
+              error: "سعر المشوار بين المنطقتين غير متاح حاليًا.",
+              code: "FARE_UNAVAILABLE",
+            },
+            { status: 409 },
+          );
+        }
+        if (creation.kind === "fare-changed") {
+          return NextResponse.json(
+            {
+              error: "تغير السعر المعتمد بعد عرضه. تحقق من السعر المحدث وأعد المحاولة.",
+              code: "FARE_CHANGED",
+              priceEgp: creation.farePriceEgp,
+            },
+            { status: 409 },
+          );
+        }
+
+        const notification = await recordOrderNotification(
+          creation.createdOrder.id,
+          "received",
+        );
+
+        console.info("New delivery order received:", creation.createdOrder.orderNumber);
+        return NextResponse.json(
+          {
+            orderNumber: creation.createdOrder.orderNumber,
+            farePriceEgp: creation.farePriceEgp,
+            notificationStatus: notification.status,
+            notificationWarning: notification.warning,
+          },
+          { status: 201 },
+        );
+      } catch (error) {
+        if (isSerializableConflict(error)) continue;
+        if (!isUniqueConstraintError(error)) throw error;
+
+        const duplicate = await prisma.order.findFirst({
+          where: { customerId: customer.id, idempotencyKey },
+        });
+        if (duplicate) {
+          if (isSameOrder(duplicate, orderInput)) {
+            return NextResponse.json({ orderNumber: duplicate.orderNumber }, { status: 200 });
+          }
+          return NextResponse.json(
+            { error: "استخدمت هذا المفتاح لبيانات مختلفة. أعد إرسال الطلب بمفتاح جديد." },
+            { status: 409 },
+          );
+        }
+      }
+    }
+
+    console.error("Could not allocate a unique order number after several attempts.");
+    return NextResponse.json({ error: "تعذر إنشاء رقم للطلب. حاول مرة أخرى." }, { status: 503 });
+  } catch (error) {
+    console.error("Failed to create delivery order:", error);
+    return NextResponse.json({ error: "حدث خطأ أثناء حفظ الطلب." }, { status: 500 });
+  }
+}

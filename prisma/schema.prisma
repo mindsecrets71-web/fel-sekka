@@ -1,0 +1,333 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===== العملاء =====
+model Customer {
+  id                               String                  @id @default(uuid())
+  email                            String                  @unique
+  phone                            String?
+  fullName                         String?
+  governorate                      String?
+  isActive                         Boolean                 @default(true)
+  notificationsEnabled             Boolean                 @default(false)
+  notificationsConsentAt           DateTime?
+  notificationsPreferenceUpdatedAt DateTime?
+  lastNotificationPermissionStatus BrowserPermissionStatus @default(UNKNOWN)
+  notificationPermissionCheckedAt  DateTime?
+  locationConsentAt                DateTime?
+  lastLocationPermissionStatus     BrowserPermissionStatus @default(UNKNOWN)
+  locationPermissionCheckedAt      DateTime?
+  createdAt                        DateTime                @default(now())
+
+  orders            Order[]
+  ratings           Rating[]
+  feedbacks         Feedback[]
+  pushSubscriptions PushSubscription[]
+}
+
+// ===== رموز OTP =====
+model OtpCode {
+  id         String    @id @default(uuid())
+  phone      String
+  codeHash   String
+  purpose    String    @default("login")
+  expiresAt  DateTime
+  consumedAt DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, purpose])
+}
+
+// ===== المشرفون =====
+model Admin {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String?
+  role         String   @default("admin")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  statusChanges         OrderStatusHistory[]
+  repliedFeedback       Feedback[]
+  coordinateSubmissions Area[]               @relation("AreaCoordinateSubmitter")
+  coordinateReviews     Area[]               @relation("AreaCoordinateReviewer")
+  fareProposals         AreaFareRevision[]   @relation("AreaFareProposer")
+  fareReviews           AreaFareRevision[]   @relation("AreaFareReviewer")
+}
+
+// ===== المحافظات =====
+model Governorate {
+  id       Int     @id @default(autoincrement())
+  nameAr   String  @unique
+  isActive Boolean @default(true)
+
+  areas Area[]
+}
+
+// ===== المناطق =====
+model Area {
+  id                            Int                  @id @default(autoincrement())
+  governorateId                 Int
+  nameAr                        String
+  isActive                      Boolean              @default(true)
+  areaReferencePriceEgp         Int?
+  latitude                      Decimal?             @db.Decimal(10, 7)
+  longitude                     Decimal?             @db.Decimal(10, 7)
+  coordinateStatus              AreaCoordinateStatus @default(NOT_ADDED)
+  coordinateSource              String?
+  coordinatesSubmittedAt        DateTime?
+  coordinatesReviewedAt         DateTime?
+  coordinatesSubmittedByAdminId String?
+  coordinatesReviewedByAdminId  String?
+
+  governorate            Governorate @relation(fields: [governorateId], references: [id], onDelete: Cascade)
+  coordinatesSubmittedBy Admin?      @relation("AreaCoordinateSubmitter", fields: [coordinatesSubmittedByAdminId], references: [id], onDelete: SetNull)
+  coordinatesReviewedBy  Admin?      @relation("AreaCoordinateReviewer", fields: [coordinatesReviewedByAdminId], references: [id], onDelete: SetNull)
+  faresAsLowerArea       AreaFare[]  @relation("FareLowerArea")
+  faresAsUpperArea       AreaFare[]  @relation("FareUpperArea")
+  pickupOrders           Order[]     @relation("OrderPickupArea")
+  dropoffOrders          Order[]     @relation("OrderDropoffArea")
+
+  @@unique([governorateId, nameAr])
+}
+
+// ===== أسعار أزواج المناطق وسجل اعتمادها =====
+model AreaFare {
+  id              Int      @id @default(autoincrement())
+  lowerAreaId     Int
+  upperAreaId     Int
+  currentPriceEgp Decimal? @db.Decimal(10, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  lowerArea Area               @relation("FareLowerArea", fields: [lowerAreaId], references: [id], onDelete: Restrict)
+  upperArea Area               @relation("FareUpperArea", fields: [upperAreaId], references: [id], onDelete: Restrict)
+  revisions AreaFareRevision[]
+
+  @@unique([lowerAreaId, upperAreaId])
+  @@index([lowerAreaId])
+  @@index([upperAreaId])
+}
+
+model AreaFareRevision {
+  id                Int                    @id @default(autoincrement())
+  fareId            Int
+  priceEgp          Decimal                @db.Decimal(10, 2)
+  status            AreaFareRevisionStatus @default(PENDING)
+  proposalReason    String?                @db.VarChar(500)
+  proposedByAdminId String
+  reviewedByAdminId String?
+  reviewNote        String?                @db.VarChar(500)
+  createdAt         DateTime               @default(now())
+  reviewedAt        DateTime?
+
+  fare       AreaFare @relation(fields: [fareId], references: [id], onDelete: Restrict)
+  proposedBy Admin    @relation("AreaFareProposer", fields: [proposedByAdminId], references: [id], onDelete: Restrict)
+  reviewedBy Admin?   @relation("AreaFareReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([fareId, status, createdAt])
+  @@index([proposedByAdminId])
+  @@index([reviewedByAdminId])
+}
+
+enum AreaCoordinateStatus {
+  NOT_ADDED
+  UNDER_REVIEW
+  APPROVED
+}
+
+enum AreaFareRevisionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+// ===== المندوبون =====
+model Courier {
+  id        String   @id @default(uuid())
+  phone     String   @unique
+  fullName  String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  orders  Order[]
+  ratings Rating[]
+}
+
+// ===== حالات الطلب =====
+model OrderStatus {
+  id        Int     @id @default(autoincrement())
+  code      String  @unique
+  nameAr    String
+  isFinal   Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  orders  Order[]
+  history OrderStatusHistory[]
+}
+
+// ===== الطلبات =====
+model Order {
+  id          String  @id @default(uuid())
+  orderNumber String  @unique
+  customerId  String
+  courierId   String?
+  statusId    Int
+  details     String?
+
+  pickupGovernorateName String
+  pickupAreaId          Int?
+  pickupAreaName        String?
+  pickupAddress         String?
+  pickupLat             Decimal? @db.Decimal(10, 7)
+  pickupLng             Decimal? @db.Decimal(10, 7)
+  pickupSource          String
+
+  dropoffGovernorateName String
+  dropoffAreaId          Int?
+  dropoffAreaName        String?
+  dropoffAddress         String?
+  dropoffLat             Decimal? @db.Decimal(10, 7)
+  dropoffLng             Decimal? @db.Decimal(10, 7)
+  dropoffSource          String
+
+  farePriceEgp Decimal? @db.Decimal(10, 2)
+
+  idempotencyKey String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  customer    Customer    @relation(fields: [customerId], references: [id])
+  courier     Courier?    @relation(fields: [courierId], references: [id])
+  status      OrderStatus @relation(fields: [statusId], references: [id])
+  pickupArea  Area?       @relation("OrderPickupArea", fields: [pickupAreaId], references: [id], onDelete: SetNull)
+  dropoffArea Area?       @relation("OrderDropoffArea", fields: [dropoffAreaId], references: [id], onDelete: SetNull)
+
+  history            OrderStatusHistory[]
+  rating             Rating?
+  notificationEvents OrderNotificationEvent[]
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId])
+  @@index([pickupAreaId])
+  @@index([dropoffAreaId])
+  @@index([statusId])
+  @@index([createdAt])
+}
+
+enum BrowserPermissionStatus {
+  UNKNOWN
+  PROMPT
+  GRANTED
+  DENIED
+  UNSUPPORTED
+}
+
+enum PushNotificationDeliveryStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+model PushSubscription {
+  id             String    @id @default(uuid())
+  customerId     String
+  endpoint       String    @unique @db.Text
+  p256dh         String    @db.VarChar(255)
+  auth           String    @db.VarChar(255)
+  expirationTime DateTime?
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  customer   Customer                   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  deliveries PushNotificationDelivery[]
+
+  @@index([customerId, isActive])
+}
+
+model OrderNotificationEvent {
+  id         String   @id @default(uuid())
+  orderId    String
+  statusCode String   @db.VarChar(50)
+  createdAt  DateTime @default(now())
+
+  order      Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  deliveries PushNotificationDelivery[]
+
+  @@unique([orderId, statusCode])
+  @@index([createdAt])
+}
+
+model PushNotificationDelivery {
+  id             String                         @id @default(uuid())
+  eventId        String
+  subscriptionId String
+  status         PushNotificationDeliveryStatus @default(PENDING)
+  attempts       Int                            @default(0)
+  lastError      String?                        @db.VarChar(500)
+  sentAt         DateTime?
+  createdAt      DateTime                       @default(now())
+  updatedAt      DateTime                       @updatedAt
+
+  event        OrderNotificationEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  subscription PushSubscription       @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, subscriptionId])
+  @@index([status, updatedAt])
+}
+
+// ===== سجل تغيير الحالات =====
+model OrderStatusHistory {
+  id               BigInt   @id @default(autoincrement())
+  orderId          String
+  statusId         Int
+  changedByAdminId String?
+  note             String?
+  createdAt        DateTime @default(now())
+
+  order  Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status OrderStatus @relation(fields: [statusId], references: [id])
+  admin  Admin?      @relation(fields: [changedByAdminId], references: [id])
+
+  @@index([orderId])
+}
+
+// ===== التقييمات =====
+model Rating {
+  id         String   @id @default(uuid())
+  orderId    String   @unique
+  customerId String
+  courierId  String?
+  stars      Int?
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id])
+  courier  Courier? @relation(fields: [courierId], references: [id])
+}
+
+// ===== الشكاوى والمقترحات =====
+model Feedback {
+  id               String    @id @default(uuid())
+  customerId       String
+  type             String
+  message          String
+  adminReply       String?
+  repliedByAdminId String?
+  repliedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  admin    Admin?   @relation(fields: [repliedByAdminId], references: [id])
+}

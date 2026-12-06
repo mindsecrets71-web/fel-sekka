@@ -1,69 +1,86 @@
-import Image from "next/image";
+import { auth } from "@/auth";
+import { redirect } from "next/navigation";
+import Link from "next/link";
+import { Suspense } from "react";
+import { prisma } from "@/lib/db";
+import { findAdminByEmail } from "@/lib/admin-access";
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-teal-50 p-6 text-teal-900" dir="rtl">
+          جارٍ التحقق من تسجيل الدخول...
+        </main>
+      }
+    >
+      <AuthenticatedHome />
+    </Suspense>
+  );
+}
+
+async function AuthenticatedHome() {
+  const session = await auth();
+
+  if (!session) {
+    redirect("/login");
+  }
+
+  const email = session.user?.email?.trim();
+  if (!email) {
+    redirect("/login");
+  }
+
+  const admin = await findAdminByEmail(email);
+  if (admin) {
+    if (!admin.isActive) {
+      redirect("/login");
+    }
+    return <HomeContent />;
+  }
+
+  const customer = await prisma.customer.findUnique({
+    where: { email },
+    select: { fullName: true, phone: true, governorate: true, isActive: true },
+  });
+
+  if (!customer?.isActive) {
+    redirect("/login");
+  }
+
+  if (
+    !customer.fullName?.trim() ||
+    !customer.phone?.trim() ||
+    !customer.governorate?.trim()
+  ) {
+    redirect("/complete-profile");
+  }
+
+  return <HomeContent />;
+}
+
+function HomeContent() {
+  return (
+    <main className="min-h-screen flex flex-col items-center justify-center p-6 bg-gradient-to-b from-teal-50 to-white">
+      <div className="w-24 h-24 bg-teal-600 rounded-full flex items-center justify-center mb-8 shadow-lg shadow-teal-200">
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
+        </svg>
+      </div>
+      <h1 className="text-4xl font-bold text-teal-700 mb-2 text-center">Fel Sekka</h1>
+      <p className="text-gray-500 mb-10 text-center text-lg">اطلب توصيلك بسهولة وسرعة من مكانك</p>
+
+      <div className="w-full max-w-sm flex flex-col gap-4">
+        <Link href="/create-order" className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-4 rounded-xl shadow-md transition-all text-center flex items-center justify-center gap-2">
+          اعمل طلبك بسهولة
+        </Link>
+        <Link href="/track-order" className="w-full bg-white hover:bg-gray-50 text-teal-700 border-2 border-teal-600 font-bold py-4 rounded-xl shadow-sm transition-all text-center flex items-center justify-center gap-2">
+          متابعة طلبك
+        </Link>
+        <Link href="/feedback" className="w-full bg-white hover:bg-gray-50 text-gray-600 border-2 border-gray-300 font-bold py-4 rounded-xl shadow-sm transition-all text-center flex items-center justify-center gap-2">
+          الشكاوى والمقترحات
+        </Link>
+      </div>
+    </main>
   );
 }

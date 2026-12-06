@@ -6,18 +6,35 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/seed.ts",
+    "admin:bootstrap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/bootstrap-admin.ts",
+    "test:complete-profile": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/complete-profile.test.mjs",
+    "test:orders:integration": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/order-tracking.integration.test.mjs",
+    "test:order-pricing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/order-validation.test.mjs tests/approved-fare-lookup.test.mjs",
+    "test:push-notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/push-notifications.test.mjs",
+    "test:routing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/road-routing.test.mjs",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^18.0.10",
+    "jsonwebtoken": "^9.0.3",
     "next": "16.5.0",
+    "next-auth": "^5.0.0-beta.32",
+    "prisma": "^6.19.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",

@@ -1,0 +1,767 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import {
+  canAdvanceOrderStatus,
+  getOrderStageIndex,
+  ORDER_STATUS_STEPS,
+} from "@/lib/order-workflow";
+import {
+  formatOrderForWhatsApp,
+  getLocationMapUrl,
+} from "@/lib/order-copy";
+
+type Courier = { id: string; fullName: string; phone: string };
+type Status = { code: string; nameAr: string };
+type OrderFilter = "all" | "new" | "ongoing" | "delivered" | "cancelled";
+type HistoryEntry = {
+  createdAt: string;
+  note: string | null;
+  status: Status;
+  admin: { email: string } | null;
+};
+type AdminOrder = {
+  id: string;
+  orderNumber: string;
+  createdAt: string;
+  details: string | null;
+  pickupGovernorateName: string;
+  pickupAreaName: string | null;
+  pickupAddress: string | null;
+  pickupLat: number | null;
+  pickupLng: number | null;
+  pickupSource: string;
+  dropoffGovernorateName: string;
+  dropoffAreaName: string | null;
+  dropoffAddress: string | null;
+  dropoffLat: number | null;
+  dropoffLng: number | null;
+  dropoffSource: string;
+  customer: { fullName: string | null; email: string; phone: string | null };
+  status: Status;
+  courierId: string | null;
+  courier: Courier | null;
+  history: HistoryEntry[];
+};
+type AdminOrderData = { orders: AdminOrder[] };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isStatus(value: unknown): value is Status {
+  return isRecord(value) && typeof value.code === "string" && typeof value.nameAr === "string";
+}
+
+function isCourier(value: unknown): value is Courier {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.fullName === "string" &&
+    typeof value.phone === "string"
+  );
+}
+
+function LocationDetails({
+  title,
+  areaName,
+  address,
+  latitude,
+  longitude,
+}: {
+  title: string;
+  areaName: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}) {
+  const mapUrl = getLocationMapUrl(latitude, longitude);
+
+  return (
+    <div className="rounded-xl border border-teal-100 bg-teal-50/40 p-4">
+      <h4 className="font-bold text-slate-900">{title}</h4>
+      <p className="mt-2 text-sm font-semibold text-slate-800">
+        المنطقة: {areaName ?? "غير محددة"}
+      </p>
+      {mapUrl ? (
+        <a
+          href={mapUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-flex min-h-10 items-center font-bold text-teal-800 underline"
+        >
+          فتح موقع GPS على خرائط Google
+        </a>
+      ) : null}
+      {address ? (
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">
+          العنوان: {address}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function RouteMapLink({
+  pickupLat,
+  pickupLng,
+  dropoffLat,
+  dropoffLng,
+}: {
+  pickupLat: number | null;
+  pickupLng: number | null;
+  dropoffLat: number | null;
+  dropoffLng: number | null;
+}) {
+  const hasRouteCoordinates =
+    pickupLat !== null &&
+    pickupLng !== null &&
+    dropoffLat !== null &&
+    dropoffLng !== null &&
+    Number.isFinite(pickupLat) &&
+    Number.isFinite(pickupLng) &&
+    Number.isFinite(dropoffLat) &&
+    Number.isFinite(dropoffLng) &&
+    pickupLat >= -90 &&
+    pickupLat <= 90 &&
+    dropoffLat >= -90 &&
+    dropoffLat <= 90 &&
+    pickupLng >= -180 &&
+    pickupLng <= 180 &&
+    dropoffLng >= -180 &&
+    dropoffLng <= 180;
+  if (!hasRouteCoordinates) return null;
+
+  const origin = `${pickupLat},${pickupLng}`;
+  const destination = `${dropoffLat},${dropoffLng}`;
+  const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+
+  return (
+    <a
+      href={routeUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-10 items-center rounded-lg bg-teal-50 px-3 font-bold text-teal-900 underline"
+    >
+      فتح مسار الاستلام والتسليم على خرائط Google
+    </a>
+  );
+}
+
+function isAdminOrder(value: unknown): value is AdminOrder {
+  if (!isRecord(value)) return false;
+  const nullableString = (item: unknown) => item === null || typeof item === "string";
+  const nullableNumber = (item: unknown) =>
+    item === null || (typeof item === "number" && Number.isFinite(item));
+  const customerValid =
+    isRecord(value.customer) &&
+    nullableString(value.customer.fullName) &&
+    typeof value.customer.email === "string" &&
+    nullableString(value.customer.phone);
+  const courierValid = value.courier === null || isCourier(value.courier);
+  const historyValid =
+    Array.isArray(value.history) &&
+    value.history.every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry.createdAt === "string" &&
+        nullableString(entry.note) &&
+        isStatus(entry.status) &&
+        (entry.admin === null ||
+          (isRecord(entry.admin) && typeof entry.admin.email === "string")),
+    );
+
+  return (
+    typeof value.id === "string" &&
+    typeof value.orderNumber === "string" &&
+    typeof value.createdAt === "string" &&
+    nullableString(value.details) &&
+    typeof value.pickupGovernorateName === "string" &&
+    nullableString(value.pickupAreaName) &&
+    nullableString(value.pickupAddress) &&
+    nullableNumber(value.pickupLat) &&
+    nullableNumber(value.pickupLng) &&
+    typeof value.pickupSource === "string" &&
+    typeof value.dropoffGovernorateName === "string" &&
+    nullableString(value.dropoffAreaName) &&
+    nullableString(value.dropoffAddress) &&
+    nullableNumber(value.dropoffLat) &&
+    nullableNumber(value.dropoffLng) &&
+    typeof value.dropoffSource === "string" &&
+    customerValid &&
+    isStatus(value.status) &&
+    nullableString(value.courierId) &&
+    courierValid &&
+    historyValid
+  );
+}
+
+function parseAdminOrderData(value: unknown): AdminOrderData {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.orders) ||
+    !value.orders.every(isAdminOrder)
+  ) {
+    throw new Error("استجابة إدارة الطلبات غير صالحة.");
+  }
+  return { orders: value.orders };
+}
+
+async function readError(response: Response, fallback: string) {
+  const body: unknown = await response.json().catch(() => null);
+  if (isRecord(body) && typeof body.error === "string") return body.error;
+  return fallback;
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short" }).format(
+    new Date(value),
+  );
+}
+
+function OrderTimeline({ order }: { order: AdminOrder }) {
+  const currentStageIndex = getOrderStageIndex(order.status.code);
+  const currentHistoryEntry = order.history.find(
+    (entry) => entry.status.code === order.status.code,
+  );
+
+  return (
+    <section className="mt-4 rounded-2xl border border-teal-100 bg-teal-50/50 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-extrabold text-teal-950">مراحل تنفيذ الطلب</h3>
+        <span className="rounded-full bg-teal-100 px-3 py-1 text-sm font-bold text-teal-900">
+          الحالة الحالية:{" "}
+          {currentStageIndex >= 0
+            ? ORDER_STATUS_STEPS[currentStageIndex].label
+            : order.status.nameAr}
+        </span>
+      </div>
+
+      {currentStageIndex < 0 ? (
+        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {order.status.nameAr}
+          {currentHistoryEntry ? ` · ${formatDate(currentHistoryEntry.createdAt)}` : ""}
+        </p>
+      ) : null}
+
+      <ol className="mt-4 space-y-3">
+        {ORDER_STATUS_STEPS.map((step, index) => {
+          const historyEntry =
+            order.history.find((entry) => entry.status.code === step.code) ??
+            order.history.find(
+              (entry) => getOrderStageIndex(entry.status.code) === index,
+            );
+          const isCurrent = currentStageIndex === index;
+
+          return (
+            <li key={step.code} className="flex gap-3">
+              <span
+                aria-hidden="true"
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${
+                  isCurrent
+                    ? "bg-teal-700 text-white ring-4 ring-teal-100"
+                    : historyEntry
+                      ? "bg-teal-500 text-white"
+                      : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {historyEntry ? "✓" : index + 1}
+              </span>
+              <div className="min-w-0 flex-1 border-b border-teal-100 pb-3 last:border-0">
+                <p
+                  className={`font-bold ${
+                    isCurrent
+                      ? "text-teal-950"
+                      : historyEntry
+                        ? "text-teal-800"
+                        : "text-slate-500"
+                  }`}
+                >
+                  {step.label}
+                  {isCurrent ? <span className="mr-2 text-xs">(الحالة الحالية)</span> : null}
+                </p>
+                {historyEntry ? (
+                  <p className="mt-1 text-xs text-slate-600">
+                    {formatDate(historyEntry.createdAt)}
+                    {historyEntry.admin ? ` · بواسطة ${historyEntry.admin.email}` : " · النظام"}
+                  </p>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+export default function AdminOrderManager() {
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [statusSelections, setStatusSelections] = useState<Record<string, string>>({});
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<OrderFilter>("all");
+  const [isLoading, setIsLoading] = useState(true);
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [notificationWarningMessage, setNotificationWarningMessage] = useState("");
+  const [copyFeedback, setCopyFeedback] = useState<
+    Record<string, { status: "success" | "error"; message: string }>
+  >({});
+
+  const fetchAdminData = useCallback(async (signal?: AbortSignal) => {
+    const response = await fetch("/api/admin/orders", { cache: "no-store", signal });
+    if (!response.ok) throw new Error(await readError(response, "تعذر تحميل الطلبات."));
+    return parseAdminOrderData(await response.json());
+  }, []);
+
+  const applyAdminData = useCallback((payload: AdminOrderData) => {
+    setOrders(payload.orders);
+    setErrorMessage("");
+  }, []);
+
+  async function copyOrderData(order: AdminOrder) {
+    if (!navigator.clipboard?.writeText) {
+      setCopyFeedback((current) => ({
+        ...current,
+        [order.id]: {
+          status: "error",
+          message: "تعذر الوصول إلى الحافظة في هذا المتصفح.",
+        },
+      }));
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(formatOrderForWhatsApp(order));
+      setCopyFeedback((current) => ({
+        ...current,
+        [order.id]: { status: "success", message: "تم نسخ بيانات الطلب." },
+      }));
+    } catch {
+      setCopyFeedback((current) => ({
+        ...current,
+        [order.id]: {
+          status: "error",
+          message: "تعذر نسخ البيانات. تحقق من صلاحية الحافظة وحاول مرة أخرى.",
+        },
+      }));
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    let requestPending = false;
+    let controller: AbortController | null = null;
+    const load = async () => {
+      if (requestPending) return;
+      requestPending = true;
+      controller = new AbortController();
+      try {
+        const payload = await fetchAdminData(controller.signal);
+        if (active) applyAdminData(payload);
+      } catch (error) {
+        if (active && !(error instanceof Error && error.name === "AbortError")) {
+          setErrorMessage(error instanceof Error ? error.message : "تعذر تحميل الطلبات.");
+        }
+      } finally {
+        requestPending = false;
+        if (active) setIsLoading(false);
+      }
+    };
+
+    void load();
+    const interval = window.setInterval(() => {
+      void load();
+    }, 15000);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.clearInterval(interval);
+    };
+  }, [applyAdminData, fetchAdminData]);
+
+  async function advanceOrder(order: AdminOrder, statusCode: string) {
+    const currentIndex = getOrderStageIndex(order.status.code);
+    const nextStep = currentIndex >= 0 ? ORDER_STATUS_STEPS[currentIndex + 1] : undefined;
+    if (!nextStep || statusCode !== nextStep.code) {
+      setErrorMessage("اختر المرحلة التالية المتاحة للطلب.");
+      return;
+    }
+    if (!canAdvanceOrderStatus(order.status.code, statusCode)) {
+      setErrorMessage("لا يمكن تخطي مراحل سير الطلب أو الرجوع إلى مرحلة سابقة.");
+      return;
+    }
+
+    setBusyOrderId(order.id);
+    setErrorMessage("");
+    setStatusMessage("");
+    setNotificationWarningMessage("");
+    try {
+      const response = await fetch(`/api/admin/orders/${order.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          statusCode,
+          note: notes[order.id]?.trim() || undefined,
+        }),
+      });
+      if (!response.ok) throw new Error(await readError(response, "تعذر تحديث حالة الطلب."));
+      const result: unknown = await response.json();
+      const notificationWarning =
+        isRecord(result) && typeof result.notificationWarning === "string"
+          ? result.notificationWarning
+          : "";
+      setStatusMessage(`تم تحديث حالة الطلب ${order.orderNumber}.`);
+      setNotificationWarningMessage(notificationWarning);
+      setStatusSelections((current) => {
+        const selections = { ...current };
+        delete selections[order.id];
+        return selections;
+      });
+      applyAdminData(await fetchAdminData());
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "تعذر تحديث حالة الطلب.");
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
+
+  const newOrders = orders.filter((order) => order.status.code === "received");
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase("ar-EG");
+  const filteredOrders = orders.filter((order) => {
+    const matchesSearch =
+      normalizedSearch === "" ||
+      [order.orderNumber, order.customer.fullName ?? "", order.customer.phone ?? ""]
+        .join(" ")
+        .toLocaleLowerCase("ar-EG")
+        .includes(normalizedSearch);
+    const matchesFilter =
+      statusFilter === "all" ||
+      (statusFilter === "new" && order.status.code === "received") ||
+      (statusFilter === "delivered" && order.status.code === "delivered") ||
+      (statusFilter === "cancelled" && order.status.code === "cancelled") ||
+      (statusFilter === "ongoing" &&
+        !["received", "delivered", "cancelled"].includes(order.status.code));
+    return matchesSearch && matchesFilter;
+  });
+
+  function openOrder(orderId: string) {
+    document.getElementById(`order-${orderId}`)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6" dir="rtl">
+      <div className="mx-auto max-w-6xl">
+        <header className="rounded-3xl bg-gradient-to-l from-teal-900 to-teal-700 p-6 text-white shadow-lg sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-bold text-teal-100">لوحة الإدارة</p>
+              <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">إدارة الطلبات</h1>
+            </div>
+            <nav className="flex flex-wrap gap-2 text-sm font-bold">
+              <Link href="/admin" className="inline-flex min-h-11 items-center rounded-xl border border-white/40 px-4 hover:bg-white/10">
+                لوحة الإدارة
+              </Link>
+              <Link href="/admin/areas" className="inline-flex min-h-11 items-center rounded-xl border border-white/40 px-4 hover:bg-white/10">
+                إحداثيات المناطق
+              </Link>
+              <Link href="/admin/fares" className="inline-flex min-h-11 items-center rounded-xl border border-white/40 px-4 hover:bg-white/10">
+                أسعار المشاوير
+              </Link>
+              <Link href="/admin/feedback" className="inline-flex min-h-11 items-center rounded-xl border border-white/40 px-4 hover:bg-white/10">
+                الشكاوى والمقترحات
+              </Link>
+            </nav>
+          </div>
+          <p className="mt-3 text-sm leading-7 text-teal-50">
+            لا يمكن تجاوز مراحل الطلب. يسجل النظام المشرف والوقت مع كل تغيير للحالة.
+          </p>
+        </header>
+
+        {errorMessage ? (
+          <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            {errorMessage}
+          </p>
+        ) : null}
+        {statusMessage ? (
+          <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+            {statusMessage}
+          </p>
+        ) : null}
+        {notificationWarningMessage ? (
+          <p role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+            {notificationWarningMessage}
+          </p>
+        ) : null}
+
+        {!isLoading && newOrders.length > 0 ? (
+          <section
+            aria-label="إشعارات الطلبات الجديدة"
+            className="mt-5 rounded-2xl border border-orange-200 bg-orange-50 p-4 sm:p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-extrabold text-orange-950">طلبات جديدة تحتاج إلى مراجعة</h2>
+              <span className="rounded-full bg-orange-200 px-3 py-1 text-sm font-bold text-orange-950">
+                {newOrders.length}
+              </span>
+            </div>
+            <p className="mt-1 text-sm leading-6 text-orange-900">
+              تبقى الطلبات هنا حتى تتغير حالتها، وتظهر أيضًا عند فتح اللوحة إذا وصلت أثناء إغلاقها.
+            </p>
+            <ul className="mt-3 grid gap-3 md:grid-cols-2">
+              {newOrders.map((order) => (
+                <li key={order.id}>
+                  <button
+                    type="button"
+                    onClick={() => openOrder(order.id)}
+                    className="w-full rounded-xl border border-orange-200 bg-white p-4 text-right transition hover:border-orange-400"
+                  >
+                    <span className="block font-extrabold text-slate-900">
+                      طلب جديد · {order.customer.fullName || "اسم غير مسجل"}
+                    </span>
+                    <span className="mt-1 block text-sm text-slate-700">
+                      الهاتف: {order.customer.phone || "لا يوجد رقم هاتف مسجل"}
+                    </span>
+                    <span className="mt-3 inline-flex min-h-10 items-center font-bold text-teal-800 underline">
+                      فتح تفاصيل الطلب
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {isLoading ? (
+          <p className="mt-5 rounded-xl bg-white p-6 text-center text-slate-600">جارٍ تحميل الطلبات...</p>
+        ) : orders.length === 0 ? (
+          <p className="mt-5 rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-600">
+            لا توجد طلبات مسجلة.
+          </p>
+        ) : (
+          <section className="mt-5">
+            <div className="mb-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
+              <label className="text-sm font-bold text-slate-800">
+                البحث برقم الطلب أو اسم العميل أو الهاتف
+                <input
+                  type="search"
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 font-normal"
+                  placeholder="اكتب رقم الطلب أو الاسم أو الهاتف"
+                />
+              </label>
+              <label className="text-sm font-bold text-slate-800">
+                تصفية الطلبات
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value as OrderFilter)}
+                  className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
+                >
+                  <option value="all">جميع الطلبات</option>
+                  <option value="new">الطلبات الجديدة</option>
+                  <option value="ongoing">الطلبات الجارية</option>
+                  <option value="delivered">الطلبات المكتملة</option>
+                  <option value="cancelled">الطلبات الملغاة</option>
+                </select>
+              </label>
+            </div>
+            {filteredOrders.length === 0 ? (
+              <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-600">
+                لا توجد طلبات تطابق البحث أو التصفية المحددة.
+              </p>
+            ) : (
+              <div className="grid gap-4">
+            {filteredOrders.map((order) => {
+              const stageIndex = getOrderStageIndex(order.status.code);
+              const nextStep = stageIndex >= 0 ? ORDER_STATUS_STEPS[stageIndex + 1] : undefined;
+              const selectedStatusCode = statusSelections[order.id] ?? "";
+              const canAdvance = nextStep && selectedStatusCode
+                ? canAdvanceOrderStatus(
+                    order.status.code,
+                    selectedStatusCode,
+                  )
+                : false;
+              const copyResult = copyFeedback[order.id];
+
+              return (
+                <article
+                  id={`order-${order.id}`}
+                  key={order.id}
+                  className="scroll-mt-6 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm sm:p-5"
+                >
+                  <section
+                    aria-label="البيانات الأساسية للطلب"
+                    className="rounded-2xl border border-slate-100 bg-white"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                      <h2 className="text-lg font-extrabold text-teal-950">بيانات الطلب</h2>
+                      <button
+                        type="button"
+                        onClick={() => void copyOrderData(order)}
+                        className="inline-flex min-h-11 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 px-4 font-bold text-teal-900 transition hover:bg-teal-100"
+                      >
+                        {copyResult?.status === "success" ? "تم النسخ" : "نسخ بيانات الطلب"}
+                      </button>
+                    </div>
+
+                    <div className="grid gap-3 pt-4 sm:grid-cols-2">
+                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+                        <h3 className="text-sm font-bold text-slate-600">اسم العميل</h3>
+                        <p className="mt-1 font-extrabold text-slate-900">
+                          {order.customer.fullName || "اسم غير مسجل"}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+                        <h3 className="text-sm font-bold text-slate-600">رقم الهاتف</h3>
+                        <p className="mt-1 font-extrabold text-slate-900" dir="ltr">
+                          {order.customer.phone || "غير مسجل"}
+                        </p>
+                      </div>
+                      <LocationDetails
+                        title="مكان الاستلام"
+                        areaName={order.pickupAreaName}
+                        address={order.pickupAddress}
+                        latitude={order.pickupLat}
+                        longitude={order.pickupLng}
+                      />
+                      <LocationDetails
+                        title="مكان التسليم"
+                        areaName={order.dropoffAreaName}
+                        address={order.dropoffAddress}
+                        latitude={order.dropoffLat}
+                        longitude={order.dropoffLng}
+                      />
+                      {order.details ? (
+                        <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 sm:col-span-2">
+                          <h3 className="text-sm font-bold text-slate-600">تفاصيل الطلب</h3>
+                          <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-800">
+                            {order.details}
+                          </p>
+                        </div>
+                      ) : null}
+                    </div>
+                    {copyResult ? (
+                      <p
+                        role={copyResult.status === "error" ? "alert" : "status"}
+                        className={`mt-3 text-sm font-semibold ${
+                          copyResult.status === "error" ? "text-red-700" : "text-emerald-800"
+                        }`}
+                      >
+                        {copyResult.message}
+                      </p>
+                    ) : null}
+                  </section>
+
+                  <details className="mt-4 rounded-xl border border-teal-100 bg-teal-50/40 p-3">
+                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 font-bold text-teal-950">
+                      <span>متابعة الطلب والإدارة</span>
+                      <span className="rounded-full bg-white px-3 py-1 text-sm text-teal-900">
+                        {stageIndex >= 0 ? ORDER_STATUS_STEPS[stageIndex].label : order.status.nameAr}
+                      </span>
+                    </summary>
+                    <div className="mt-4 space-y-4">
+                      <div className="grid gap-3 rounded-xl bg-white p-4 sm:grid-cols-2">
+                        <p className="text-sm text-slate-700">
+                          رقم الطلب: <strong dir="ltr">{order.orderNumber}</strong>
+                        </p>
+                        <p className="text-sm text-slate-700">
+                          وقت الإنشاء: <strong>{formatDate(order.createdAt)}</strong>
+                        </p>
+                        {order.courier ? (
+                          <p className="text-sm text-slate-700 sm:col-span-2">
+                            المندوب المسجل: <strong>{order.courier.fullName}</strong> · {order.courier.phone}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <OrderTimeline order={order} />
+
+                      <RouteMapLink
+                        pickupLat={order.pickupLat}
+                        pickupLng={order.pickupLng}
+                        dropoffLat={order.dropoffLat}
+                        dropoffLng={order.dropoffLng}
+                      />
+
+                      <details className="rounded-xl border border-slate-200 bg-white p-3">
+                        <summary className="cursor-pointer text-sm font-bold text-slate-700">
+                          سجل الحالات والملاحظات
+                        </summary>
+                        <ol className="mt-3 space-y-3">
+                          {order.history.map((entry, index) => (
+                            <li key={`${entry.status.code}-${entry.createdAt}-${index}`} className="text-sm">
+                              <p className="font-semibold text-slate-800">{entry.status.nameAr}</p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {formatDate(entry.createdAt)}
+                                {entry.admin ? ` · بواسطة المشرف: ${entry.admin.email}` : " · النظام"}
+                              </p>
+                              {entry.note ? <p className="mt-1 text-slate-600">{entry.note}</p> : null}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+
+                      {nextStep ? (
+                        <div className="grid gap-3 rounded-xl bg-white p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+                          <label className="text-sm font-semibold text-slate-700">
+                            الحالة التالية المتاحة
+                            <select
+                              value={selectedStatusCode}
+                              onChange={(event) =>
+                                setStatusSelections((current) => ({
+                                  ...current,
+                                  [order.id]: event.target.value,
+                                }))
+                              }
+                              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
+                            >
+                              <option value="">اختر الحالة التالية</option>
+                              <option value={nextStep.code}>{nextStep.label}</option>
+                            </select>
+                          </label>
+                          <label className="text-sm font-semibold text-slate-700">
+                            ملاحظة للتاريخ (اختياري)
+                            <input
+                              value={notes[order.id] ?? ""}
+                              onChange={(event) =>
+                                setNotes((current) => ({ ...current, [order.id]: event.target.value }))
+                              }
+                              maxLength={500}
+                              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 font-normal"
+                              placeholder="أضف ملاحظة عن هذا التحديث"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            disabled={busyOrderId !== null || !canAdvance}
+                            onClick={() => void advanceOrder(order, selectedStatusCode)}
+                            className="min-h-12 rounded-xl bg-teal-700 px-5 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                          >
+                            {busyOrderId === order.id ? "جارٍ التحديث..." : "تحديث الحالة"}
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">
+                          {order.status.code === "delivered" ? "اكتمل توصيل هذا الطلب." : "لا توجد مرحلة تالية متاحة لهذه الحالة."}
+                        </p>
+                      )}
+                    </div>
+                  </details>
+                </article>
+              );
+            })}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}

@@ -20,6 +20,75 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Creating delivery orders
+
+The order form uses `GET /api/governorates`, `GET /areas?governorate=<name>`, and the authenticated `POST /api/orders` endpoint. New orders require an active customer profile with a valid Egyptian mobile number and the `received` row in `OrderStatus`; make sure the Prisma seed data has been applied.
+
+The order model stores pickup and drop-off address snapshots. After updating the schema, synchronize the database and regenerate Prisma Client:
+
+```bash
+npx prisma db push
+npx prisma generate
+npm run db:seed
+```
+
+The current seed activates Suez only and maintains its approved area reference prices in `Area.areaReferencePriceEgp`. This field is not a trip fare and is not used to calculate delivery prices. Area coordinates remain `NULL` until verified coordinates are supplied. Existing governorates and areas are deactivated, not deleted.
+
+## Area coordinate review and road-distance checks
+
+The `/admin/areas` page and its APIs require a Google-authenticated session whose email has an active `Admin` row with the `admin` role. To bootstrap that record, set `INITIAL_ADMIN_EMAIL` in the local `.env` to the intended Google account and run:
+
+```bash
+npm run admin:bootstrap
+```
+
+Coordinates must be entered with a source, are saved as `UNDER_REVIEW`, and require an explicit approval action. Editing an approved location returns it to review. The workflow never assigns coordinates automatically.
+
+Road-distance testing uses an OSRM-compatible driving route endpoint. Configure `ROUTING_API_BASE_URL` and, if required by the service, `ROUTING_API_KEY` in `.env`. The key stays server-side. The admin distance check only runs for two approved Suez areas and returns distance; it does not calculate or store a trip fare.
+
+The integration test requires two approved area IDs and a configured route service:
+
+```bash
+$env:ROUTING_TEST_ORIGIN_AREA_ID="..."
+$env:ROUTING_TEST_DESTINATION_AREA_ID="..."
+npm run test:routing
+```
+
+Without those settings, only the response-parser tests run and the live distance test is skipped.
+
+## Area fare administration
+
+The `/admin/fares` page stores one canonical record per unordered pair of active Suez areas. An admin can set or edit an explicit price, or cancel the current price; revisions remain in the audit history. Pending customer proposals can be approved or rejected by an active admin. No pairs or prices are seeded, and these fares remain separate from `Area.areaReferencePriceEgp`.
+
+New customer orders use active Suez area IDs, never browser-supplied names or prices. GPS coordinates may accompany a selected area; GPS without an area is rejected. The server resolves the approved price for the canonical unordered pair, stores that amount as an order snapshot, and refuses creation when no approved fare exists. These trip fares are separate from `Area.areaReferencePriceEgp`. Added order fields are nullable so legacy orders and their address snapshots remain intact.
+
+The admin order list polls for new orders and retains unprocessed `received` orders when the dashboard is closed. It displays customer contact details only to active admins. Google Maps location links are derived from saved GPS coordinates; a route link is shown only when both pickup and drop-off coordinates exist.
+
+## Admin dashboard and customer feedback
+
+The protected `/admin` dashboard links to order management, fare management, coordinate review, area administration (`/admin/areas/manage`), and customer feedback (`/admin/feedback`). Area records are deactivated rather than physically deleted so historical orders and fare revisions remain intact. Adding or renaming an area does not create or change trip fares.
+
+Customers can submit complaints and suggestions at `/feedback`. The server associates each message with the signed-in customer; only active admins can read messages or save an administrative reply. The order and feedback APIs enforce these permissions server-side.
+
+The order-flow integration test is opt-in and refuses to run unless `DATABASE_URL` and `TEST_DATABASE_URL` point to the same disposable database with `test` in its name, a loopback app URL is supplied, and a `TEST-` order plus test-session cookies are configured. Never point it at production.
+
+The schema follows this project's `prisma db push` workflow. Review the additive order-area and fare-snapshot fields and back up the target database before synchronizing it.
+
+## Customer notifications and location permissions
+
+The customer settings page separates the customer's opt-in preference from the browser's current permission. Location permission is requested only after an explicit click, and coordinates are not stored by the settings page. The create-order GPS buttons remain one-shot requests for pickup or drop-off independently; choosing a manual area remains available.
+
+Web Push requires HTTPS (localhost is supported for local development) and VAPID configuration. Generate a key pair for the deployment, keep the private key server-side, and set:
+
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY` — public key used by the browser to subscribe.
+- `VAPID_PRIVATE_KEY` — private key; never expose or commit it.
+- `VAPID_SUBJECT` — an operator contact such as a `mailto:` URI.
+- `WEB_PUSH_ENABLED=false` by default. Set it to `true` only in an isolated non-production environment to verify a real push. Keep production `false` until that test succeeds, then opt in deliberately.
+
+Push subscriptions and per-order/status delivery records are stored against the authenticated customer. Notification events are created only when an order is actually created or its status is actually changed; polling and page reloads do not send them. The service worker uses a stable notification tag to replace duplicates.
+
+The notification and consent schema changes are additive. Review the schema and back up the target database before synchronizing it with `npx prisma db push`; this command has not been run as part of implementation or tests. If the notification tables are missing, order creation and status updates still commit, but the response reports that the push notification could not be prepared. Do not enable the browser prompt until the schema is synchronized, VAPID values are configured, and a test push has been verified in a non-production environment.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
