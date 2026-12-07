@@ -277,6 +277,7 @@ function TrackOrderContent() {
         {showCreatedMessage && (
           <div className="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-center">
             <p className="font-bold text-emerald-800">✅ تم استلام طلبك بنجاح</p>
+            <p className="text-sm text-emerald-700 mt-1">مندوبنا هيتصل بيك خلال دقائق لتأكيد الطلب</p>
             <p className="text-sm text-emerald-700 mt-1">رقم الطلب: <strong dir="ltr">{selectedOrder.orderNumber}</strong></p>
           </div>
         )}
@@ -366,8 +367,8 @@ function TrackOrderContent() {
                   </div>
                   <div className="flex justify-between mt-2 text-[10px] font-bold text-gray-400">
                     <span>استلام</span>
-                    <span>تعيين</span>
-                    <span>في الطريق</span>
+                    <span>جاري الاستلام</span>
+                    <span>تم الاستلام</span>
                     <span>توصيل</span>
                   </div>
                 </div>
@@ -389,16 +390,22 @@ function TrackOrderContent() {
                     </div>
                   </div>
 
-                  {/* رسالة ودودة */}
-                  {["received", "waiting_courier", "courier_assigned"].includes(selectedOrder.status.code) && (
+                  {/* رسائل حسب الحالة */}
+                  {selectedOrder.status.code === "received" && (
                     <div className="rounded-xl bg-blue-50 p-3 text-center">
-                      <p className="text-sm text-blue-800">📞 مندوبنا هيتواصل معاك خلال دقائق لتأكيد الطلب</p>
+                      <p className="text-sm text-blue-800">📞 مندوبنا هيتصل بيك خلال دقائق لتأكيد الطلب</p>
                     </div>
                   )}
 
-                  {selectedOrder.status.code === "in_transit" && (
+                  {selectedOrder.status.code === "picking_up" && (
+                    <div className="rounded-xl bg-amber-50 p-3 text-center">
+                      <p className="text-sm text-amber-800">🚴 المندوب في الطريق ليك لاستلام الطلب</p>
+                    </div>
+                  )}
+
+                  {selectedOrder.status.code === "picked_up" && (
                     <div className="rounded-xl bg-indigo-50 p-3 text-center">
-                      <p className="text-sm text-indigo-800">🚴 طلبك في الطريق إليك الآن</p>
+                      <p className="text-sm text-indigo-800">📦 المندوب استلم الشحنة وفي الطريق للتسليم</p>
                     </div>
                   )}
 
