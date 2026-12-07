@@ -390,7 +390,25 @@ export default function CreateOrderPage() {
             </span>
           </button>
 
-          {gpsSelected && <button type="button" onClick={() => { locationRequestId.current[kind] += 1; setFormData((current) => kind === "pickup" ? { ...current, pickupLat: null, pickupLng: null } : { ...current, dropoffLat: null, dropoffLng: null }); setAreaSearchState(kind, locationArea?.nameAr ?? ""); setFormError(""); }} className="mt-1 w-full text-xs font-bold text-teal-800 underline hover:text-teal-600">استخدام المنطقة فقط دون GPS</button>}
+          {gpsSelected && (
+            <button
+              type="button"
+              onClick={() => {
+                locationRequestId.current[kind] += 1;
+                setFormData((current) =>
+                  kind === "pickup"
+                    ? { ...current, pickupAreaId: null, pickupLat: null, pickupLng: null }
+                    : { ...current, dropoffAreaId: null, dropoffLat: null, dropoffLng: null }
+                );
+                setAreaSearchState(kind, "");
+                setFareQuote(null);
+                setFormError("");
+              }}
+              className="mt-1 w-full text-xs font-bold text-teal-800 underline hover:text-teal-600"
+            >
+              استخدام المنطقة فقط دون GPS
+            </button>
+          )}
 
           <label className="mt-3 block text-xs font-bold text-slate-700">
             تفاصيل العنوان (اختياري)
