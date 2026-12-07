@@ -110,6 +110,42 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
+function formatCustomerOrderNumber(orderNumber: string) {
+  return orderNumber.replace(/^ORD-/i, "");
+}
+
+function getCustomerStatusMessage(statusCode: string) {
+  switch (statusCode) {
+    case "received":
+      return {
+        text: "✅ تم استلام طلبك بنجاح. مندوبنا هيتصل بيك خلال دقائق لتأكيد الطلب.",
+        className: "bg-blue-50 text-blue-800",
+      };
+    case "picking_up":
+    case "waiting_courier":
+    case "courier_assigned":
+    case "reviewing":
+      return {
+        text: "🚴 المندوب في الطريق إليك لاستلام الطلب.",
+        className: "bg-amber-50 text-amber-800",
+      };
+    case "picked_up":
+    case "in_transit":
+    case "delivering":
+      return {
+        text: "📦 المندوب استلم الشحنة وفي الطريق للتسليم.",
+        className: "bg-indigo-50 text-indigo-800",
+      };
+    case "delivered":
+      return {
+        text: "🎉 تم توصيل طلبك بنجاح، شكراً لاستخدامك فالسكة.",
+        className: "bg-emerald-50 font-bold text-emerald-800",
+      };
+    default:
+      return null;
+  }
+}
+
 export default function TrackOrderPage() {
   return (
     <Suspense
@@ -196,6 +232,9 @@ function TrackOrderContent() {
   const selectedStatusLabel = selectedOrder
     ? getCustomerOrderStatusLabel(selectedOrder.status.code) ?? selectedOrder.status.nameAr
     : "";
+  const statusMessage = selectedOrder
+    ? getCustomerStatusMessage(selectedOrder.status.code)
+    : null;
   const showCreatedMessage =
     createdOrderNumber !== "" &&
     selectedOrder?.orderNumber === createdOrderNumber;
@@ -276,9 +315,13 @@ function TrackOrderContent() {
 
         {showCreatedMessage && (
           <div className="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-center">
-            <p className="font-bold text-emerald-800">✅ تم استلام طلبك بنجاح</p>
-            <p className="text-sm text-emerald-700 mt-1">مندوبنا هيتصل بيك خلال دقائق لتأكيد الطلب</p>
-            <p className="text-sm text-emerald-700 mt-1">رقم الطلب: <strong dir="ltr">{selectedOrder.orderNumber}</strong></p>
+            <p className="font-bold text-emerald-800">تم إرسال طلبك بنجاح</p>
+            <p className="text-sm text-emerald-700 mt-1">
+              رقم الطلب:{" "}
+              <strong dir="ltr">
+                {formatCustomerOrderNumber(selectedOrder.orderNumber)}
+              </strong>
+            </p>
           </div>
         )}
 
@@ -322,7 +365,9 @@ function TrackOrderContent() {
                           : "border-gray-200 bg-white hover:border-teal-300"
                       }`}
                     >
-                      <span className="block font-bold text-sm text-gray-900" dir="ltr">{order.orderNumber}</span>
+                      <span className="block whitespace-nowrap font-bold text-sm text-gray-900" dir="ltr">
+                        {formatCustomerOrderNumber(order.orderNumber)}
+                      </span>
                       <span className="mt-1 block text-[10px] text-gray-500">{formatDate(order.createdAt)}</span>
                       <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         order.status.code === "delivered" ? "bg-emerald-100 text-emerald-800" :
@@ -347,8 +392,12 @@ function TrackOrderContent() {
                 <div className="bg-gradient-to-l from-teal-900 to-teal-700 p-5 text-white">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="text-xs text-teal-200">رقم الطلب</p>
-                      <h2 className="text-lg font-extrabold mt-0.5" dir="ltr">{selectedOrder.orderNumber}</h2>
+                      <p className="whitespace-nowrap text-sm font-semibold text-teal-100">
+                        رقم الطلب:{" "}
+                        <span dir="ltr" className="inline-block">
+                          {formatCustomerOrderNumber(selectedOrder.orderNumber)}
+                        </span>
+                      </p>
                     </div>
                     <div className="text-center">
                       <p className="text-xs text-teal-200">الحالة الحالية</p>
@@ -366,10 +415,11 @@ function TrackOrderContent() {
                     />
                   </div>
                   <div className="flex justify-between mt-2 text-[10px] font-bold text-gray-400">
-                    <span>استلام</span>
-                    <span>جاري الاستلام</span>
-                    <span>تم الاستلام</span>
-                    <span>توصيل</span>
+                    {CUSTOMER_ORDER_STATUS_STEPS.map((step) => (
+                      <span key={step.code} className="text-center">
+                        {step.label}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
@@ -391,29 +441,14 @@ function TrackOrderContent() {
                   </div>
 
                   {/* رسائل حسب الحالة */}
-                  {selectedOrder.status.code === "received" && (
-                    <div className="rounded-xl bg-blue-50 p-3 text-center">
-                      <p className="text-sm text-blue-800">📞 مندوبنا هيتصل بيك خلال دقائق لتأكيد الطلب</p>
+                  {statusMessage ? (
+                    <div
+                      role="status"
+                      className={`rounded-xl p-3 text-center text-sm ${statusMessage.className}`}
+                    >
+                      {statusMessage.text}
                     </div>
-                  )}
-
-                  {selectedOrder.status.code === "picking_up" && (
-                    <div className="rounded-xl bg-amber-50 p-3 text-center">
-                      <p className="text-sm text-amber-800">🚴 المندوب في الطريق ليك لاستلام الطلب</p>
-                    </div>
-                  )}
-
-                  {selectedOrder.status.code === "picked_up" && (
-                    <div className="rounded-xl bg-indigo-50 p-3 text-center">
-                      <p className="text-sm text-indigo-800">📦 المندوب استلم الشحنة وفي الطريق للتسليم</p>
-                    </div>
-                  )}
-
-                  {selectedOrder.status.code === "delivered" && (
-                    <div className="rounded-xl bg-emerald-50 p-3 text-center">
-                      <p className="text-sm font-bold text-emerald-800">🎉 تم توصيل طلبك بنجاح، شكراً لاستخدامك فالسكة</p>
-                    </div>
-                  )}
+                  ) : null}
 
                   {/* بيانات المندوب */}
                   {selectedOrder.courier && (

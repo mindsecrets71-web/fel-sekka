@@ -1,17 +1,11 @@
 export const CUSTOMER_ORDER_STATUS_STEPS = [
-  { code: "received", label: "تم استلام طلبك بنجاح" },
-  { code: "picking_up", label: "جاري استلام الطلب" },
-  { code: "picked_up", label: "تم استلام الطلب" },
-  { code: "delivered", label: "تم توصيل الطلب" },
+  { code: "received", label: "تم الطلب" },
+  { code: "picking_up", label: "جاري الاستلام" },
+  { code: "picked_up", label: "تم الاستلام" },
+  { code: "delivered", label: "تم التوصيل" },
 ] as const;
 
-// نفس الحالات للوحة التحكم
-export const ORDER_STATUS_STEPS = [
-  { code: "received", label: "تم استلام طلبك بنجاح" },
-  { code: "picking_up", label: "جاري استلام الطلب" },
-  { code: "picked_up", label: "تم استلام الطلب" },
-  { code: "delivered", label: "تم توصيل الطلب" },
-] as const;
+export const ORDER_STATUS_STEPS = CUSTOMER_ORDER_STATUS_STEPS;
 
 const legacyStageIndexes: Record<string, number> = {
   reviewing: 1,
@@ -20,9 +14,11 @@ const legacyStageIndexes: Record<string, number> = {
 
 // ربط الحالات القديمة بالجديدة (عشان الطلبات القديمة متبوظش)
 const customerStatusAliases: Record<string, string> = {
-  waiting_courier: "received",
-  courier_assigned: "received",
+  waiting_courier: "picking_up",
+  courier_assigned: "picking_up",
   in_transit: "picked_up",
+  reviewing: "picking_up",
+  delivering: "picked_up",
 };
 
 export function getOrderStageIndex(statusCode: string) {

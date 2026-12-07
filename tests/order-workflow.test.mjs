@@ -9,56 +9,50 @@ import {
   ORDER_STATUS_STEPS,
 } from "../lib/order-workflow.ts";
 
-test("supports the full lifecycle and permits one rating only after delivery", () => {
-  let currentStatus = "received";
+test("supports the four customer-facing states and permits one rating after delivery", () => {
+  const lifecycle = ORDER_STATUS_STEPS.map(({ code }) => code);
   let alreadyRated = false;
 
-  assert.equal(canSubmitOrderRating(currentStatus, alreadyRated), false);
-  assert.equal(canAdvanceOrderStatus(currentStatus, "waiting_courier"), true);
+  assert.deepEqual(lifecycle, ["received", "picking_up", "picked_up", "delivered"]);
+  assert.equal(canSubmitOrderRating(lifecycle[0], alreadyRated), false);
 
-  currentStatus = "waiting_courier";
-  assert.equal(canAdvanceOrderStatus(currentStatus, "courier_assigned"), true);
-  currentStatus = "courier_assigned";
-
-  for (const step of ORDER_STATUS_STEPS.slice(3)) {
-    const currentIndex = ORDER_STATUS_STEPS.findIndex(({ code }) => code === currentStatus);
-    const nextStep = ORDER_STATUS_STEPS[currentIndex + 1];
-    assert.equal(step.code, nextStep.code);
-    assert.equal(canAdvanceOrderStatus(currentStatus, step.code), true);
-    currentStatus = step.code;
+  for (let index = 0; index < lifecycle.length - 1; index += 1) {
+    assert.equal(canAdvanceOrderStatus(lifecycle[index], lifecycle[index + 1]), true);
   }
 
-  assert.equal(canSubmitOrderRating(currentStatus, alreadyRated), true);
+  assert.equal(canSubmitOrderRating(lifecycle.at(-1), alreadyRated), true);
   alreadyRated = true;
-  assert.equal(canSubmitOrderRating(currentStatus, alreadyRated), false);
+  assert.equal(canSubmitOrderRating(lifecycle.at(-1), alreadyRated), false);
 });
 
-test("allows sequential transitions without a courier and rejects skipped or reversed transitions", () => {
-  assert.equal(canAdvanceOrderStatus("received", "courier_assigned"), false);
-  assert.equal(canAdvanceOrderStatus("in_transit", "picked_up"), false);
-  assert.equal(canAdvanceOrderStatus("delivered", "in_transit"), false);
-  assert.equal(canAdvanceOrderStatus("waiting_courier", "courier_assigned"), true);
+test("allows only sequential transitions and rejects skipped or reversed transitions", () => {
+  assert.equal(canAdvanceOrderStatus("received", "picked_up"), false);
+  assert.equal(canAdvanceOrderStatus("picking_up", "delivered"), false);
+  assert.equal(canAdvanceOrderStatus("delivered", "picked_up"), false);
+  assert.equal(canAdvanceOrderStatus("received", "picking_up"), true);
 });
 
 test("maps legacy in-progress statuses without rewriting stored history", () => {
-  assert.equal(canAdvanceOrderStatus("reviewing", "courier_assigned"), true);
+  assert.equal(canAdvanceOrderStatus("reviewing", "picked_up"), true);
   assert.equal(canAdvanceOrderStatus("delivering", "delivered"), true);
-  assert.equal(canAdvanceOrderStatus("reviewing", "in_transit"), false);
+  assert.equal(canAdvanceOrderStatus("reviewing", "delivered"), false);
 });
 
-test("shows five customer stages and folds courier assignment into waiting for pickup", () => {
+test("shows four customer stages and maps legacy statuses into them", () => {
   assert.deepEqual(
     CUSTOMER_ORDER_STATUS_STEPS.map(({ code }) => code),
-    ["received", "waiting_courier", "picked_up", "in_transit", "delivered"],
+    ["received", "picking_up", "picked_up", "delivered"],
   );
+  assert.equal(getCustomerOrderStageIndex("waiting_courier"), 1);
   assert.equal(getCustomerOrderStageIndex("courier_assigned"), 1);
   assert.equal(
     getCustomerOrderStatusLabel("courier_assigned"),
-    "سيقوم مندوب الشحن بالاتصال بك خلال دقائق",
+    "جاري الاستلام",
   );
   assert.equal(getCustomerOrderStageIndex("picked_up"), 2);
+  assert.equal(getCustomerOrderStageIndex("in_transit"), 2);
   assert.equal(getCustomerOrderStageIndex("reviewing"), 1);
-  assert.equal(getCustomerOrderStageIndex("delivering"), 3);
+  assert.equal(getCustomerOrderStageIndex("delivering"), 2);
   assert.equal(getCustomerOrderStageIndex("cancelled"), -1);
 });
 
