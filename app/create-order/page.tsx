@@ -50,6 +50,14 @@ function ChevronDownIcon({ className = "" }: { className?: string }) {
   );
 }
 
+function XIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none">
+      <path d="M6 18L18 6M6 6l12 12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function SendIcon({ className = "" }: { className?: string }) {
   return (
     <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none">
@@ -179,6 +187,7 @@ export default function CreateOrderPage() {
     setFormError("");
   }
   function setAreaSearchState(kind: LocationKind, value: string) { setAreaSearches((current) => ({ ...current, [kind]: value })); }
+  
   function chooseArea(kind: LocationKind, area: Area) {
     locationRequestId.current[kind] += 1;
     setLocating((current) => (current === kind ? null : current));
@@ -186,6 +195,18 @@ export default function CreateOrderPage() {
     setFormData((current) => kind === "pickup" ? { ...current, pickupAreaId: area.id } : { ...current, dropoffAreaId: area.id });
     setAreaSearchState(kind, area.nameAr);
     setOpenAreaPicker(null);
+    setFormError("");
+  }
+
+  function clearArea(kind: LocationKind) {
+    locationRequestId.current[kind] += 1;
+    setFormData((current) =>
+      kind === "pickup"
+        ? { ...current, pickupAreaId: null, pickupLat: null, pickupLng: null }
+        : { ...current, dropoffAreaId: null, dropoffLat: null, dropoffLng: null }
+    );
+    setAreaSearchState(kind, "");
+    setFareQuote(null);
     setFormError("");
   }
 
@@ -275,7 +296,6 @@ export default function CreateOrderPage() {
     const latitude = isPickup ? formData.pickupLat : formData.dropoffLat;
     const longitude = isPickup ? formData.pickupLng : formData.dropoffLng;
     const gpsSelected = isPickup ? pickupGpsSelected : dropoffGpsSelected;
-    const locationSelected = isPickup ? pickupSelected : dropoffSelected;
     const gpsAreaMissing = gpsSelected && !locationArea;
     const query = areaSearch[kind];
     const isOpen = openAreaPicker === kind;
@@ -318,9 +338,20 @@ export default function CreateOrderPage() {
                 onBlur={() => window.setTimeout(() => setOpenAreaPicker(null), 120)}
                 onChange={(event) => { setAreaSearch(kind, event.target.value); setOpenAreaPicker(kind); }}
                 onKeyDown={(event) => { if (event.key === "Escape") setOpenAreaPicker(null); if (event.key === "Enter" && filteredAreas.length === 1 && isOpen) { event.preventDefault(); chooseArea(kind, filteredAreas[0]); } }}
-                className="h-10 w-full min-w-0 bg-transparent py-1 pe-9 ps-9 text-sm font-semibold outline-none placeholder:text-slate-400"
+                className="h-10 w-full min-w-0 bg-transparent py-1 pe-16 ps-9 text-sm font-semibold outline-none placeholder:text-slate-400"
               />
-              {locationArea && <span className="absolute left-9 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white"><CheckIcon className="h-3 w-3" /></span>}
+              
+              {locationArea && (
+                <button
+                  type="button"
+                  aria-label="مسح الاختيار"
+                  onClick={() => clearArea(kind)}
+                  className="absolute left-10 flex h-5 w-5 items-center justify-center rounded-full text-red-500 hover:bg-red-50 transition"
+                >
+                  <XIcon className="h-3 w-3" />
+                </button>
+              )}
+              
               <button type="button" onClick={() => setOpenAreaPicker(isOpen ? null : kind)} className="absolute left-2 flex h-7 w-7 items-center justify-center rounded-full text-slate-500 hover:bg-teal-50"><ChevronDownIcon className={`h-4 w-4 transition ${isOpen ? "rotate-180" : ""}`} /></button>
             </div>
             {isOpen && (
