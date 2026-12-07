@@ -1,15 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { AreaFareRevisionStatus, Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { createOrderSchema, isValidCustomerPhone } from "@/lib/order-validation";
 import { recordOrderNotification } from "@/lib/order-notifications";
-import {
-  getCurrentApprovedPairPrice,
-  lookupApprovedPairFare,
-} from "@/lib/area-fare-pairs";
 
 function isUniqueConstraintError(error: unknown): boolean {
   return (
@@ -319,38 +315,8 @@ export async function POST(request: Request) {
               return { kind: "area-unavailable" as const };
             }
 
-            const farePriceEgp = await lookupApprovedPairFare(
-              orderInput.pickupAreaId,
-              orderInput.dropoffAreaId,
-              async (pair) => {
-                const fare = await transaction.areaFare.findUnique({
-                  where: { lowerAreaId_upperAreaId: pair },
-                  select: {
-                    currentPriceEgp: true,
-                    revisions: {
-                      where: { status: AreaFareRevisionStatus.APPROVED },
-                      orderBy: { reviewedAt: "desc" },
-                      take: 1,
-                      select: { priceEgp: true },
-                    },
-                  },
-                });
-                const approvedPrice = fare?.revisions[0]?.priceEgp;
-                return getCurrentApprovedPairPrice(
-                  fare?.currentPriceEgp?.toFixed(2) ?? null,
-                  approvedPrice?.toFixed(2) ?? null,
-                );
-              },
-            );
-            if (!farePriceEgp) {
-              return { kind: "fare-unavailable" as const };
-            }
-            if (
-              parsed.data.expectedFarePriceEgp &&
-              parsed.data.expectedFarePriceEgp !== farePriceEgp
-            ) {
-              return { kind: "fare-changed" as const, farePriceEgp };
-            }
+            // تم تثبيت السعر مؤقتاً بـ 40 جنيه لكل المشاوير
+            const farePriceEgp = "40.00";
 
             const receivedStatus = await transaction.orderStatus.findUnique({
               where: { code: "received" },
@@ -410,25 +376,6 @@ export async function POST(request: Request) {
         if (creation.kind === "area-unavailable") {
           return NextResponse.json(
             { error: "إحدى المنطقتين لم تعد نشطة. حدّث قائمة المناطق." },
-            { status: 409 },
-          );
-        }
-        if (creation.kind === "fare-unavailable") {
-          return NextResponse.json(
-            {
-              error: "سعر المشوار بين المنطقتين غير متاح حاليًا.",
-              code: "FARE_UNAVAILABLE",
-            },
-            { status: 409 },
-          );
-        }
-        if (creation.kind === "fare-changed") {
-          return NextResponse.json(
-            {
-              error: "تغير السعر المعتمد بعد عرضه. تحقق من السعر المحدث وأعد المحاولة.",
-              code: "FARE_CHANGED",
-              priceEgp: creation.farePriceEgp,
-            },
             { status: 409 },
           );
         }
