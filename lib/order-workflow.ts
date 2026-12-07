@@ -7,12 +7,11 @@ export const CUSTOMER_ORDER_STATUS_STEPS = [
 ] as const;
 
 export const ORDER_STATUS_STEPS = [
-  { code: CUSTOMER_ORDER_STATUS_STEPS[0].code, label: CUSTOMER_ORDER_STATUS_STEPS[0].label },
-  { code: CUSTOMER_ORDER_STATUS_STEPS[1].code, label: CUSTOMER_ORDER_STATUS_STEPS[1].label },
-  { code: "courier_assigned", label: CUSTOMER_ORDER_STATUS_STEPS[1].label },
-  { code: CUSTOMER_ORDER_STATUS_STEPS[2].code, label: CUSTOMER_ORDER_STATUS_STEPS[2].label },
-  { code: CUSTOMER_ORDER_STATUS_STEPS[3].code, label: CUSTOMER_ORDER_STATUS_STEPS[3].label },
-  { code: CUSTOMER_ORDER_STATUS_STEPS[4].code, label: CUSTOMER_ORDER_STATUS_STEPS[4].label },
+  { code: "received", label: "تم استلام طلبك" },
+  { code: "courier_assigned", label: "تم تعيين المندوب" },
+  { code: "picked_up", label: "تم استلام الشحنة من العميل" },
+  { code: "in_transit", label: "الطلب في الطريق" },
+  { code: "delivered", label: "تم توصيل الطلب" },
 ] as const;
 
 const legacyStageIndexes: Record<string, number> = {
@@ -20,16 +19,16 @@ const legacyStageIndexes: Record<string, number> = {
   delivering: 4,
 };
 
+// ربط الحالات القديمة بالحالات الجديدة للعميل
 const customerStatusAliases: Record<string, string> = {
-  courier_assigned: CUSTOMER_ORDER_STATUS_STEPS[1].code,
-  reviewing: CUSTOMER_ORDER_STATUS_STEPS[1].code,
-  delivering: CUSTOMER_ORDER_STATUS_STEPS[3].code,
+  courier_assigned: "waiting_courier", // "تم تعيين المندوب" تظهر للعميل كـ "سيقوم مندوب الشحن..."
+  reviewing: "waiting_courier",
+  delivering: "in_transit",
 };
 
 export function getOrderStageIndex(statusCode: string) {
   const legacyIndex = legacyStageIndexes[statusCode];
   if (legacyIndex !== undefined) return legacyIndex;
-
   return ORDER_STATUS_STEPS.findIndex((step) => step.code === statusCode);
 }
 
@@ -51,9 +50,7 @@ export function canAdvanceOrderStatus(
 ) {
   const currentIndex = getOrderStageIndex(currentStatusCode);
   const nextIndex = getOrderStageIndex(nextStatusCode);
-
   if (currentIndex < 0 || nextIndex !== currentIndex + 1) return false;
-
   return true;
 }
 
