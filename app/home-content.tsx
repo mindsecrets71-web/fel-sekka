@@ -3,172 +3,121 @@
 import Image from "next/image";
 import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
+import { useState } from "react";
 
 export default function HomeContent() {
   const { data: session } = useSession();
-  // بنجيب الاسم من الجلسة، ولو مش موجود بنستخدم "عميلنا العزيز"
   const customerName = session?.user?.name?.split(" ")[0] || "عميلنا العزيز";
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-teal-50 to-white flex flex-col font-cairo" dir="rtl">
-      {/* الشريط العلوي */}
-      <header className="bg-white shadow-sm border-b border-teal-100 sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-4 py-2 flex justify-between items-center">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="relative w-14 h-14 rounded-full overflow-hidden shadow-sm border-2 border-teal-100">
-               <Image src="/logo.png" alt="Fel Sekka Logo" fill className="object-cover" />
+    <main className="min-h-screen bg-gray-50 flex flex-col font-cairo pb-20" dir="rtl">
+      {/* 1. الشريط العلوي (مصغر وأنيق) */}
+      <header className="bg-white shadow-sm sticky top-0 z-50">
+        <div className="max-w-md mx-auto px-4 py-3 flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <div className="relative w-9 h-9 rounded-full overflow-hidden border border-teal-100">
+              <Image src="/logo.png" alt="Logo" fill className="object-cover" />
             </div>
-            <span className="font-bold text-teal-900 text-xl tracking-tight hidden sm:block">Fel Sekka</span>
-          </Link>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-gray-600 hidden sm:block font-semibold">
-              أهلاً، {customerName}
-            </span>
-            <button
-              onClick={() => signOut({ callbackUrl: "/login" })}
-              className="text-sm bg-red-50 text-red-600 px-4 py-2 rounded-lg hover:bg-red-100 transition font-semibold flex items-center gap-1"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-              خروج
-            </button>
+            <span className="font-bold text-teal-900 text-lg">Fel Sekka</span>
           </div>
+          <button
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            className="text-xs bg-red-50 text-red-600 px-3 py-1.5 rounded-full font-semibold flex items-center gap-1"
+          >
+            خروج
+          </button>
         </div>
       </header>
 
-      {/* القسم الترحيبي */}
-      <section className="flex-1">
-        <div className="max-w-5xl mx-auto px-4 py-8">
-          
-          <div className="bg-gradient-to-l from-teal-800 to-teal-600 rounded-3xl p-8 sm:p-12 text-white shadow-xl mb-10 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-10 rounded-full blur-3xl -mr-20 -mt-20"></div>
-            <div className="absolute bottom-0 left-0 w-48 h-48 bg-white opacity-10 rounded-full blur-2xl -ml-10 -mb-10"></div>
-            
-            <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
-              <div className="text-center md:text-right">
-                <h1 className="text-3xl sm:text-4xl font-bold mb-3">أهلاً {customerName}، إيه اللي تحب نعمله النهاردة؟</h1>
-                <p className="text-teal-50 text-lg opacity-90 max-w-lg">
-                  اطلب توصيل أي حاجة من أي مكان في السويس، وتابع طلبك لحد باب البيت.
-                </p>
-              </div>
-              <div className="w-32 h-32 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm p-2">
-                 <Image src="/logo.png" alt="Fel Sekka" width={120} height={120} className="object-contain" />
-              </div>
-            </div>
+      <div className="max-w-md mx-auto w-full px-4 pt-6">
+        
+        {/* 2. الترحيب (مضغوط وأنيق) */}
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h1 className="text-xl font-bold text-gray-800">أهلاً، {customerName} 👋</h1>
+            <p className="text-sm text-gray-500 mt-1">إيه اللي تحب نعمله النهاردة؟</p>
           </div>
-
-          {/* كروت الخدمات */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-            {/* كارت 1: اعمل طلبك */}
-            <Link href="/create-order" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-teal-100 relative group">
-              <div className="w-14 h-14 bg-teal-50 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
-                <svg className="w-7 h-7 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-              </div>
-              <h2 className="text-xl font-bold text-teal-900 mb-2">اعمل طلبك بسهولة</h2>
-              <p className="text-gray-500 text-sm leading-relaxed mb-4">اطلب توصيل أي حاجة من أي مكان في السويس، وإحنا نوصلها.</p>
-              <span className="text-teal-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
-                ابدأ الآن <span>←</span>
-              </span>
-            </Link>
-
-            {/* كارت 2: تابع طلبك */}
-            <Link href="/track-order" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-blue-100 relative group">
-              <div className="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
-                <svg className="w-7 h-7 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-              </div>
-              <h2 className="text-xl font-bold text-blue-900 mb-2">تابع طلبك</h2>
-              <p className="text-gray-500 text-sm leading-relaxed mb-4">اعرف حالة طلبك ووقت وصوله، وكن مطمن.</p>
-              <span className="text-blue-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
-                تابع الآن <span>←</span>
-              </span>
-            </Link>
-
-            {/* كارت 3: الشكاوى */}
-            <Link href="/feedback" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-gray-100 relative group">
-              <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
-                <svg className="w-7 h-7 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                </svg>
-              </div>
-              <h2 className="text-xl font-bold text-gray-900 mb-2">الشكاوى والمقترحات</h2>
-              <p className="text-gray-500 text-sm leading-relaxed mb-4">رأيك يهمنا جدًا. شاركنا أي ملاحظة أو اقتراح.</p>
-              <span className="text-gray-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
-                تواصل معنا <span>←</span>
-              </span>
-            </Link>
-          </div>
-
-          {/* قسم المزايا */}
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
-            <h2 className="text-center text-lg font-bold text-gray-800 mb-6">ليه تختار Fel Sekka؟</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
-              <div className="flex flex-col items-center">
-                <div className="w-12 h-12 bg-teal-50 rounded-full flex items-center justify-center mb-3">
-                  <svg className="w-6 h-6 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                </div>
-                <h3 className="font-bold text-teal-900">توصيل سريع</h3>
-                <p className="text-sm text-gray-500 mt-1">طلبك في السكة بأسرع وقت ممكن</p>
-              </div>
-              <div className="flex flex-col items-center">
-                <div className="w-12 h-12 bg-teal-50 rounded-full flex items-center justify-center mb-3">
-                  <svg className="w-6 h-6 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                  </svg>
-                </div>
-                <h3 className="font-bold text-teal-900">أمان وموثوقية</h3>
-                <p className="text-sm text-gray-500 mt-1">نوتم طلبك من البداية للنهاية</p>
-              </div>
-              <div className="flex flex-col items-center">
-                <div className="w-12 h-12 bg-teal-50 rounded-full flex items-center justify-center mb-3">
-                  <svg className="w-6 h-6 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <h3 className="font-bold text-teal-900">متابعة مستمرة</h3>
-                <p className="text-sm text-gray-500 mt-1">خليك دايماً عارف كل جديد</p>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* الفوتر */}
-      <footer className="bg-gray-50 border-t border-gray-200 mt-12">
-        <div className="max-w-5xl mx-auto px-4 py-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
-            <div>
-              <h3 className="font-bold text-gray-800 mb-3">Fel Sekka</h3>
-              <p className="text-sm text-gray-500 leading-relaxed">خدمة توصيل سريعة وموثوقة في السويس. طلبك يوصل في السكة.</p>
-            </div>
-            <div>
-              <h3 className="font-bold text-gray-800 mb-3">روابط سريعة</h3>
-              <ul className="space-y-2 text-sm text-gray-500">
-                <li><Link href="/create-order" className="hover:text-teal-600 transition">إنشاء طلب</Link></li>
-                <li><Link href="/track-order" className="hover:text-teal-600 transition">متابعة طلب</Link></li>
-                <li><Link href="/feedback" className="hover:text-teal-600 transition">الشكاوى والمقترحات</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h3 className="font-bold text-gray-800 mb-3">تواصل معنا</h3>
-              <ul className="space-y-2 text-sm text-gray-500">
-                <li>البريد الإلكتروني: support@felsekka.com</li>
-                <li>الهاتف: 01000000000</li>
-              </ul>
-            </div>
-          </div>
-          <div className="border-t border-gray-200 pt-6 text-center text-sm text-gray-400">
-            © {new Date().getFullYear()} Fel Sekka. جميع الحقوق محفوظة.
+          <div className="w-14 h-14 bg-teal-100 rounded-full flex items-center justify-center p-1">
+            <Image src="/logo.png" alt="Logo" width={48} height={48} className="object-contain rounded-full" />
           </div>
         </div>
-      </footer>
+
+        {/* 3. كارت رئيسي (اعمل طلبك) */}
+        <Link href="/create-order" className="block bg-gradient-to-l from-teal-600 to-teal-800 rounded-2xl p-5 text-white shadow-md relative overflow-hidden mb-6">
+          <div className="absolute right-0 bottom-0 opacity-10">
+             <svg className="w-32 h-32" fill="currentColor" viewBox="0 0 24 24"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" /></svg>
+          </div>
+          <div className="relative z-10 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold mb-1">اعمل طلبك بسهولة</h2>
+              <p className="text-teal-100 text-sm">اطلب أي حاجة وإحنا نوصلها لباب البيت</p>
+            </div>
+            <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
+              <span className="text-2xl font-bold">+</span>
+            </div>
+          </div>
+        </Link>
+
+        {/* 4. كروت الخدمات (أفقية ومضغوطة) */}
+        <h2 className="text-lg font-bold text-gray-800 mb-3">خدماتنا</h2>
+        <div className="grid grid-cols-2 gap-3 mb-8">
+          <Link href="/track-order" className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col items-center text-center">
+            <div className="w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center mb-2">
+              <svg className="w-5 h-5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+            </div>
+            <h3 className="text-sm font-bold text-gray-800">متابعة طلبك</h3>
+            <p className="text-[11px] text-gray-500 mt-1">اعرف حالة الطلب</p>
+          </Link>
+
+          <Link href="/feedback" className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col items-center text-center">
+            <div className="w-10 h-10 bg-purple-50 rounded-full flex items-center justify-center mb-2">
+              <svg className="w-5 h-5 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+            </div>
+            <h3 className="text-sm font-bold text-gray-800">شكاوى ومقترحات</h3>
+            <p className="text-[11px] text-gray-500 mt-1">رأيك يهمنا</p>
+          </Link>
+        </div>
+
+        {/* 5. شريط المزايا (صغير) */}
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+          <div className="flex justify-around items-center text-center">
+            <div className="flex flex-col items-center gap-1">
+              <div className="text-teal-600 bg-teal-50 p-2 rounded-full"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg></div>
+              <span className="text-xs font-bold text-gray-700">توصيل سريع</span>
+            </div>
+            <div className="h-8 w-px bg-gray-200"></div>
+            <div className="flex flex-col items-center gap-1">
+              <div className="text-teal-600 bg-teal-50 p-2 rounded-full"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg></div>
+              <span className="text-xs font-bold text-gray-700">آمن وموثوق</span>
+            </div>
+            <div className="h-8 w-px bg-gray-200"></div>
+            <div className="flex flex-col items-center gap-1">
+              <div className="text-teal-600 bg-teal-50 p-2 rounded-full"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg></div>
+              <span className="text-xs font-bold text-gray-700">متابعة لحظية</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      {/* 6. شريط سفلي (Bottom Nav) - زي التطبيقات */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 max-w-md mx-auto">
+        <div className="flex justify-around items-center h-16">
+          <Link href="/" className="flex flex-col items-center text-teal-600">
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
+            <span className="text-[10px] font-bold mt-1">الرئيسية</span>
+          </Link>
+          <Link href="/track-order" className="flex flex-col items-center text-gray-400 hover:text-teal-600">
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+            <span className="text-[10px] font-bold mt-1">طلباتي</span>
+          </Link>
+          <Link href="/settings" className="flex flex-col items-center text-gray-400 hover:text-teal-600">
+            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+            <span className="text-[10px] font-bold mt-1">حسابي</span>
+          </Link>
+        </div>
+      </nav>
+
     </main>
   );
 }
