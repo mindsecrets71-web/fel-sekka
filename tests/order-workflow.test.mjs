@@ -61,3 +61,9 @@ test("shows five customer stages and folds courier assignment into waiting for p
   assert.equal(getCustomerOrderStageIndex("delivering"), 3);
   assert.equal(getCustomerOrderStageIndex("cancelled"), -1);
 });
+
+test("uses customer-facing labels for every admin workflow state", () => {
+  for (const step of ORDER_STATUS_STEPS) {
+    assert.equal(step.label, getCustomerOrderStatusLabel(step.code));
+  }
+});

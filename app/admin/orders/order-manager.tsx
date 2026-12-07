@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   canAdvanceOrderStatus,
+  CUSTOMER_ORDER_STATUS_STEPS,
+  getCustomerOrderStageIndex,
+  getCustomerOrderStatusLabel,
   getOrderStageIndex,
   ORDER_STATUS_STEPS,
 } from "@/lib/order-workflow";
@@ -255,7 +258,7 @@ function formatDate(value: string) {
 }
 
 function OrderTimeline({ order }: { order: AdminOrder }) {
-  const currentStageIndex = getOrderStageIndex(order.status.code);
+  const currentStageIndex = getCustomerOrderStageIndex(order.status.code);
   const currentHistoryEntry = order.history.find(
     (entry) => entry.status.code === order.status.code,
   );
@@ -266,9 +269,7 @@ function OrderTimeline({ order }: { order: AdminOrder }) {
         <h3 className="font-extrabold text-teal-950">مراحل تنفيذ الطلب</h3>
         <span className="rounded-full bg-teal-100 px-3 py-1 text-sm font-bold text-teal-900">
           الحالة الحالية:{" "}
-          {currentStageIndex >= 0
-            ? ORDER_STATUS_STEPS[currentStageIndex].label
-            : order.status.nameAr}
+          {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
         </span>
       </div>
 
@@ -280,12 +281,11 @@ function OrderTimeline({ order }: { order: AdminOrder }) {
       ) : null}
 
       <ol className="mt-4 space-y-3">
-        {ORDER_STATUS_STEPS.map((step, index) => {
-          const historyEntry =
-            order.history.find((entry) => entry.status.code === step.code) ??
-            order.history.find(
-              (entry) => getOrderStageIndex(entry.status.code) === index,
-            );
+        {CUSTOMER_ORDER_STATUS_STEPS.map((step, index) => {
+          const stageHistory = order.history.filter(
+            (entry) => getCustomerOrderStageIndex(entry.status.code) === index,
+          );
+          const historyEntry = stageHistory[stageHistory.length - 1];
           const isCurrent = currentStageIndex === index;
 
           return (
@@ -739,6 +739,13 @@ export default function AdminOrderManager() {
                 {filteredOrders.map((order) => {
                   const stageIndex = getOrderStageIndex(order.status.code);
                   const nextStep = stageIndex >= 0 ? ORDER_STATUS_STEPS[stageIndex + 1] : undefined;
+                  const nextCustomerStageIndex = nextStep
+                    ? getCustomerOrderStageIndex(nextStep.code)
+                    : -1;
+                  const currentCustomerStageIndex = getCustomerOrderStageIndex(order.status.code);
+                  const nextStepLabel = nextStep
+                    ? getCustomerOrderStatusLabel(nextStep.code) ?? nextStep.label
+                    : "";
                   const selectedStatusCode = statusSelections[order.id] ?? "";
                   const canAdvance = nextStep && selectedStatusCode
                     ? canAdvanceOrderStatus(
@@ -771,7 +778,7 @@ export default function AdminOrderManager() {
                             order.status.code === "cancelled" ? "bg-red-100 text-red-800" :
                             "bg-teal-100 text-teal-800"
                           }`}>
-                            {stageIndex >= 0 ? ORDER_STATUS_STEPS[stageIndex].label : order.status.nameAr}
+                            {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
                           </span>
                           {rating && (
                             <span className="rounded-full bg-amber-100 px-3 py-1.5 text-sm font-bold text-amber-800">
@@ -928,7 +935,7 @@ export default function AdminOrderManager() {
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="text-lg font-extrabold text-slate-900">📊 الحالة والجدول الزمني</h3>
                             <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-blue-900">
-                              {order.status.nameAr}
+                              {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
                             </span>
                           </div>
                           <div className="mt-4 grid gap-3 rounded-xl bg-white p-4 sm:grid-cols-2">
@@ -983,7 +990,12 @@ export default function AdminOrderManager() {
                                   className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
                                 >
                                   <option value="">اختر الحالة التالية</option>
-                                  <option value={nextStep.code}>{nextStep.label}</option>
+                                  <option value={nextStep.code}>
+                                    {nextStepLabel}
+                                    {nextCustomerStageIndex === currentCustomerStageIndex
+                                      ? " (استكمال المرحلة)"
+                                      : ""}
+                                  </option>
                                 </select>
                               </label>
                               <label className="text-sm font-semibold text-slate-700">

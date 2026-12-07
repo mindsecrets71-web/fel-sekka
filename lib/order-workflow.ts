@@ -1,12 +1,3 @@
-export const ORDER_STATUS_STEPS = [
-  { code: "received", label: "تم استلام طلبك" },
-  { code: "waiting_courier", label: "في انتظار تعيين مندوب" },
-  { code: "courier_assigned", label: "تم تعيين المندوب" },
-  { code: "picked_up", label: "تم استلام الشحنة من العميل" },
-  { code: "in_transit", label: "الطلب في الطريق" },
-  { code: "delivered", label: "تم توصيل الطلب" },
-] as const;
-
 export const CUSTOMER_ORDER_STATUS_STEPS = [
   { code: "received", label: "تم استلام طلبك" },
   { code: "waiting_courier", label: "سيقوم مندوب الشحن بالاتصال بك خلال دقائق" },
@@ -15,20 +6,24 @@ export const CUSTOMER_ORDER_STATUS_STEPS = [
   { code: "delivered", label: "تم توصيل الطلب" },
 ] as const;
 
+export const ORDER_STATUS_STEPS = [
+  { code: CUSTOMER_ORDER_STATUS_STEPS[0].code, label: CUSTOMER_ORDER_STATUS_STEPS[0].label },
+  { code: CUSTOMER_ORDER_STATUS_STEPS[1].code, label: CUSTOMER_ORDER_STATUS_STEPS[1].label },
+  { code: "courier_assigned", label: CUSTOMER_ORDER_STATUS_STEPS[1].label },
+  { code: CUSTOMER_ORDER_STATUS_STEPS[2].code, label: CUSTOMER_ORDER_STATUS_STEPS[2].label },
+  { code: CUSTOMER_ORDER_STATUS_STEPS[3].code, label: CUSTOMER_ORDER_STATUS_STEPS[3].label },
+  { code: CUSTOMER_ORDER_STATUS_STEPS[4].code, label: CUSTOMER_ORDER_STATUS_STEPS[4].label },
+] as const;
+
 const legacyStageIndexes: Record<string, number> = {
   reviewing: 1,
   delivering: 4,
 };
 
-const customerStageIndexes: Record<string, number> = {
-  received: 0,
-  waiting_courier: 1,
-  courier_assigned: 1,
-  picked_up: 2,
-  in_transit: 3,
-  delivered: 4,
-  reviewing: 1,
-  delivering: 3,
+const customerStatusAliases: Record<string, string> = {
+  courier_assigned: CUSTOMER_ORDER_STATUS_STEPS[1].code,
+  reviewing: CUSTOMER_ORDER_STATUS_STEPS[1].code,
+  delivering: CUSTOMER_ORDER_STATUS_STEPS[3].code,
 };
 
 export function getOrderStageIndex(statusCode: string) {
@@ -39,7 +34,10 @@ export function getOrderStageIndex(statusCode: string) {
 }
 
 export function getCustomerOrderStageIndex(statusCode: string) {
-  return customerStageIndexes[statusCode] ?? -1;
+  const customerStatusCode = customerStatusAliases[statusCode] ?? statusCode;
+  return CUSTOMER_ORDER_STATUS_STEPS.findIndex(
+    (step) => step.code === customerStatusCode,
+  );
 }
 
 export function getCustomerOrderStatusLabel(statusCode: string) {
