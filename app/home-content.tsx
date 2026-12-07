@@ -6,6 +6,7 @@ import { signOut, useSession } from "next-auth/react";
 
 export default function HomeContent() {
   const { data: session } = useSession();
+  // بنجيب الاسم من الجلسة، ولو مش موجود بنستخدم "عميلنا العزيز"
   const customerName = session?.user?.name?.split(" ")[0] || "عميلنا العزيز";
 
   return (
@@ -14,14 +15,8 @@ export default function HomeContent() {
       <header className="bg-white shadow-sm border-b border-teal-100 sticky top-0 z-50">
         <div className="max-w-5xl mx-auto px-4 py-2 flex justify-between items-center">
           <Link href="/" className="flex items-center gap-3">
-            {/* اللوجو الجديد */}
-            <div className="relative w-12 h-12 rounded-full overflow-hidden shadow-sm border border-teal-100">
-               <Image 
-                 src="/logo.png" 
-                 alt="Fel Sekka Logo" 
-                 fill
-                 className="object-cover"
-               />
+            <div className="relative w-14 h-14 rounded-full overflow-hidden shadow-sm border-2 border-teal-100">
+               <Image src="/logo.png" alt="Fel Sekka Logo" fill className="object-cover" />
             </div>
             <span className="font-bold text-teal-900 text-xl tracking-tight hidden sm:block">Fel Sekka</span>
           </Link>
@@ -46,7 +41,6 @@ export default function HomeContent() {
       <section className="flex-1">
         <div className="max-w-5xl mx-auto px-4 py-8">
           
-          {/* الترحيب */}
           <div className="bg-gradient-to-l from-teal-800 to-teal-600 rounded-3xl p-8 sm:p-12 text-white shadow-xl mb-10 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-10 rounded-full blur-3xl -mr-20 -mt-20"></div>
             <div className="absolute bottom-0 left-0 w-48 h-48 bg-white opacity-10 rounded-full blur-2xl -ml-10 -mb-10"></div>
@@ -59,65 +53,53 @@ export default function HomeContent() {
                 </p>
               </div>
               <div className="w-32 h-32 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm p-2">
-                 <Image 
-                   src="/logo.png" 
-                   alt="Fel Sekka" 
-                   width={120} 
-                   height={120} 
-                   className="object-contain"
-                 />
+                 <Image src="/logo.png" alt="Fel Sekka" width={120} height={120} className="object-contain" />
               </div>
             </div>
           </div>
 
           {/* كروت الخدمات */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-12">
-            <Link href="/create-order" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-teal-50 group relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-24 h-24 bg-teal-50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
-              <div className="relative z-10">
-                <div className="w-14 h-14 bg-teal-100 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
-                  <svg className="w-7 h-7 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                  </svg>
-                </div>
-                <h2 className="text-xl font-bold text-teal-900 mb-2">اعمل طلبك بسهولة</h2>
-                <p className="text-gray-500 text-sm leading-relaxed mb-4">اطلب توصيل أي حاجة من أي مكان في السويس، وإحنا نوصلها.</p>
-                <span className="text-teal-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
-                  ابدأ الآن <span>←</span>
-                </span>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+            {/* كارت 1: اعمل طلبك */}
+            <Link href="/create-order" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-teal-100 relative group">
+              <div className="w-14 h-14 bg-teal-50 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
+                <svg className="w-7 h-7 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
               </div>
+              <h2 className="text-xl font-bold text-teal-900 mb-2">اعمل طلبك بسهولة</h2>
+              <p className="text-gray-500 text-sm leading-relaxed mb-4">اطلب توصيل أي حاجة من أي مكان في السويس، وإحنا نوصلها.</p>
+              <span className="text-teal-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
+                ابدأ الآن <span>←</span>
+              </span>
             </Link>
 
-            <Link href="/track-order" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-blue-50 group relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
-              <div className="relative z-10">
-                <div className="w-14 h-14 bg-blue-100 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
-                  <svg className="w-7 h-7 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                  </svg>
-                </div>
-                <h2 className="text-xl font-bold text-blue-900 mb-2">تابع طلبك</h2>
-                <p className="text-gray-500 text-sm leading-relaxed mb-4">اعرف حالة طلبك ووقت وصوله، وكن مطمن.</p>
-                <span className="text-blue-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
-                  تابع الآن <span>←</span>
-                </span>
+            {/* كارت 2: تابع طلبك */}
+            <Link href="/track-order" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-blue-100 relative group">
+              <div className="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
+                <svg className="w-7 h-7 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
               </div>
+              <h2 className="text-xl font-bold text-blue-900 mb-2">تابع طلبك</h2>
+              <p className="text-gray-500 text-sm leading-relaxed mb-4">اعرف حالة طلبك ووقت وصوله، وكن مطمن.</p>
+              <span className="text-blue-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
+                تابع الآن <span>←</span>
+              </span>
             </Link>
 
-            <Link href="/feedback" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-purple-50 group relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-24 h-24 bg-purple-50 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
-              <div className="relative z-10">
-                <div className="w-14 h-14 bg-purple-100 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
-                  <svg className="w-7 h-7 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                  </svg>
-                </div>
-                <h2 className="text-xl font-bold text-purple-900 mb-2">الشكاوى والمقترحات</h2>
-                <p className="text-gray-500 text-sm leading-relaxed mb-4">رأيك يهمنا جدًا. شاركنا أي ملاحظة أو اقتراح.</p>
-                <span className="text-purple-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
-                  تواصل معنا <span>←</span>
-                </span>
+            {/* كارت 3: الشكاوى */}
+            <Link href="/feedback" className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-gray-100 relative group">
+              <div className="w-14 h-14 bg-gray-50 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition">
+                <svg className="w-7 h-7 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                </svg>
               </div>
+              <h2 className="text-xl font-bold text-gray-900 mb-2">الشكاوى والمقترحات</h2>
+              <p className="text-gray-500 text-sm leading-relaxed mb-4">رأيك يهمنا جدًا. شاركنا أي ملاحظة أو اقتراح.</p>
+              <span className="text-gray-600 font-bold text-sm flex items-center gap-1 group-hover:gap-2 transition-all">
+                تواصل معنا <span>←</span>
+              </span>
             </Link>
           </div>
 
