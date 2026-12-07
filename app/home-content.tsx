@@ -1,25 +1,29 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
 
 export default function HomeContent() {
   const { data: session } = useSession();
-  
-  // بنجيب الاسم من الجلسة، ولو مش موجود بنستخدم "عميلنا العزيز"
   const customerName = session?.user?.name?.split(" ")[0] || "عميلنا العزيز";
 
   return (
     <main className="min-h-screen bg-gradient-to-b from-teal-50 to-white flex flex-col font-cairo" dir="rtl">
-      {/* 1. الشريط العلوي */}
+      {/* الشريط العلوي */}
       <header className="bg-white shadow-sm border-b border-teal-100 sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
+        <div className="max-w-5xl mx-auto px-4 py-2 flex justify-between items-center">
           <Link href="/" className="flex items-center gap-3">
-            {/* اللوجو المؤقت - هنغيره بالصورة */}
-            <div className="w-10 h-10 bg-teal-600 rounded-full flex items-center justify-center text-white font-bold text-xl shadow-md">
-              F
+            {/* اللوجو الجديد */}
+            <div className="relative w-12 h-12 rounded-full overflow-hidden shadow-sm border border-teal-100">
+               <Image 
+                 src="/logo.png" 
+                 alt="Fel Sekka Logo" 
+                 fill
+                 className="object-cover"
+               />
             </div>
-            <span className="font-bold text-teal-900 text-lg tracking-tight">Fel Sekka</span>
+            <span className="font-bold text-teal-900 text-xl tracking-tight hidden sm:block">Fel Sekka</span>
           </Link>
           <div className="flex items-center gap-4">
             <span className="text-sm text-gray-600 hidden sm:block font-semibold">
@@ -38,13 +42,12 @@ export default function HomeContent() {
         </div>
       </header>
 
-      {/* 2. القسم الترحيبي */}
+      {/* القسم الترحيبي */}
       <section className="flex-1">
         <div className="max-w-5xl mx-auto px-4 py-8">
           
           {/* الترحيب */}
           <div className="bg-gradient-to-l from-teal-800 to-teal-600 rounded-3xl p-8 sm:p-12 text-white shadow-xl mb-10 relative overflow-hidden">
-            {/* خلفية زخرفية خفيفة */}
             <div className="absolute top-0 right-0 w-64 h-64 bg-white opacity-10 rounded-full blur-3xl -mr-20 -mt-20"></div>
             <div className="absolute bottom-0 left-0 w-48 h-48 bg-white opacity-10 rounded-full blur-2xl -ml-10 -mb-10"></div>
             
@@ -55,11 +58,14 @@ export default function HomeContent() {
                   اطلب توصيل أي حاجة من أي مكان في السويس، وتابع طلبك لحد باب البيت.
                 </p>
               </div>
-              {/* ممكن هنا تحط صورة المندوب أو العربية */}
-              <div className="w-32 h-32 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm">
-                <svg className="w-16 h-16 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
-                </svg>
+              <div className="w-32 h-32 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm p-2">
+                 <Image 
+                   src="/logo.png" 
+                   alt="Fel Sekka" 
+                   width={120} 
+                   height={120} 
+                   className="object-contain"
+                 />
               </div>
             </div>
           </div>
@@ -152,7 +158,7 @@ export default function HomeContent() {
         </div>
       </section>
 
-      {/* 5. الفوتر */}
+      {/* الفوتر */}
       <footer className="bg-gray-50 border-t border-gray-200 mt-12">
         <div className="max-w-5xl mx-auto px-4 py-8">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
