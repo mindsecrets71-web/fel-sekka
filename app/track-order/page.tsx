@@ -199,8 +199,6 @@ function TrackOrderContent() {
   const showCreatedMessage =
     createdOrderNumber !== "" &&
     selectedOrder?.orderNumber === createdOrderNumber;
-  const showNotificationWarning =
-    showCreatedMessage && searchParams.get("notificationWarning") === "1";
 
   function selectOrder(orderNumber: string) {
     setRatingError("");
@@ -261,83 +259,77 @@ function TrackOrderContent() {
     );
   }
 
+  // حساب نسبة التقدم
+  const progressPercentage = selectedOrder
+    ? Math.max(0, Math.min(100, ((selectedStageIndex + 1) / CUSTOMER_ORDER_STATUS_STEPS.length) * 100))
+    : 0;
+
   return (
-    <main className="min-h-screen bg-gradient-to-b from-[#effbfa] to-white px-4 py-8 text-slate-800 sm:px-6" dir="rtl">
-      <div className="mx-auto max-w-6xl">
-        <header className="rounded-3xl bg-gradient-to-l from-teal-900 to-teal-700 p-6 text-white shadow-lg sm:p-8">
-          <p className="text-sm font-bold text-teal-100">فالسكة · طلباتك</p>
-          <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">متابعة طلباتك</h1>
-          <p className="mt-3 leading-7 text-teal-50">
-            تتحدث حالة الطلب تلقائيًا كل 15 ثانية. يمكنك فتح أي طلب سابق لمراجعة تفاصيله وتقييمه بعد التوصيل.
-          </p>
+    <main className="min-h-screen bg-gray-50 px-4 py-6 text-slate-800 sm:px-6" dir="rtl">
+      <div className="mx-auto max-w-4xl">
+        
+        {/* الهيدر */}
+        <header className="text-center mb-6">
+          <h1 className="text-2xl font-extrabold text-teal-900">متابعة طلباتك</h1>
+          <p className="text-sm text-gray-500 mt-1">تابع حالة طلبك لحظة بلحظة</p>
         </header>
 
-        {showCreatedMessage ? (
-          <section role="status" className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
-            <h2 className="font-extrabold">تم استلام طلبك بنجاح</h2>
-            <p className="mt-1 text-sm">
-              رقم الطلب: <strong dir="ltr">{selectedOrder.orderNumber}</strong>
-            </p>
-            <p className="mt-1 text-sm">تاريخ ووقت الإنشاء: {formatDate(selectedOrder.createdAt)}</p>
-          </section>
-        ) : null}
-        {showNotificationWarning ? (
-          <p role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            تم إنشاء الطلب بنجاح، لكن تعذر تهيئة الإشعار الفوري. ستظل حالة الطلب متاحة هنا وتتحدث تلقائيًا.
-          </p>
-        ) : null}
+        {showCreatedMessage && (
+          <div className="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-center">
+            <p className="font-bold text-emerald-800">✅ تم استلام طلبك بنجاح</p>
+            <p className="text-sm text-emerald-700 mt-1">رقم الطلب: <strong dir="ltr">{selectedOrder.orderNumber}</strong></p>
+          </div>
+        )}
 
-        {loadError ? (
-          <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        {loadError && (
+          <div className="mb-5 rounded-xl bg-red-50 border border-red-200 p-4 text-center text-red-800 text-sm">
             {loadError}
-          </p>
-        ) : null}
+          </div>
+        )}
 
-        <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <section className="rounded-2xl border border-teal-100 bg-white p-4 shadow-sm sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-extrabold text-teal-950">طلباتي</h2>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
+          
+          {/* قائمة الطلبات */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-extrabold text-gray-800">طلباتي</h2>
               <Link
                 href="/create-order"
-                className="inline-flex min-h-11 items-center rounded-xl bg-orange-500 px-4 text-sm font-bold text-white transition hover:bg-orange-600"
+                className="text-xs font-bold bg-orange-500 text-white px-3 py-1.5 rounded-lg hover:bg-orange-600 transition"
               >
-                طلب جديد
+                + طلب جديد
               </Link>
             </div>
 
             {isLoading ? (
-              <p className="py-8 text-center text-sm text-slate-500">جارٍ تحميل الطلبات...</p>
-            ) : orders.length === 0 && loadError ? null : orders.length === 0 ? (
-              <div className="py-8 text-center">
-                <p className="text-sm text-slate-600">لا توجد طلبات مسجلة على حسابك حتى الآن.</p>
-                <Link href="/create-order" className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-teal-700 px-5 font-bold text-white">
-                  إنشاء طلب
-                </Link>
+              <p className="text-center text-sm text-gray-500 py-6">جارٍ التحميل...</p>
+            ) : orders.length === 0 ? (
+              <div className="text-center py-6">
+                <p className="text-sm text-gray-500">لا توجد طلبات سابقة</p>
+                <Link href="/create-order" className="mt-3 inline-block text-teal-600 font-bold text-sm">إنشاء طلب جديد</Link>
               </div>
             ) : (
-              <ul className="mt-4 space-y-3">
+              <ul className="space-y-2">
                 {orders.map((order) => (
                   <li key={order.orderNumber}>
                     <button
                       type="button"
                       onClick={() => selectOrder(order.orderNumber)}
-                      aria-current={order.orderNumber === selectedOrderNumber ? "true" : undefined}
-                      className={`w-full rounded-xl border p-4 text-right transition ${
+                      className={`w-full rounded-xl border p-3 text-right transition ${
                         order.orderNumber === selectedOrderNumber
-                          ? "border-teal-600 bg-teal-50"
-                          : "border-slate-200 bg-white hover:border-teal-300"
+                          ? "border-teal-500 bg-teal-50"
+                          : "border-gray-200 bg-white hover:border-teal-300"
                       }`}
                     >
-                      <span className="block font-bold text-slate-900" dir="ltr">{order.orderNumber}</span>
-                      <span className="mt-1 block text-xs text-slate-500">{formatDate(order.createdAt)}</span>
-                      <span className="mt-2 inline-flex rounded-full bg-white px-3 py-1 text-xs font-bold text-teal-900">
+                      <span className="block font-bold text-sm text-gray-900" dir="ltr">{order.orderNumber}</span>
+                      <span className="mt-1 block text-[10px] text-gray-500">{formatDate(order.createdAt)}</span>
+                      <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        order.status.code === "delivered" ? "bg-emerald-100 text-emerald-800" :
+                        order.status.code === "cancelled" ? "bg-red-100 text-red-800" :
+                        "bg-teal-100 text-teal-800"
+                      }`}>
                         {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
                       </span>
-                      {order.status.code === "delivered" ? (
-                        <span className="mr-2 inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-                          تم التوصيل
-                        </span>
-                      ) : null}
                     </button>
                   </li>
                 ))}
@@ -345,182 +337,148 @@ function TrackOrderContent() {
             )}
           </section>
 
+          {/* تفاصيل الطلب */}
           <section className="min-w-0">
-            {!isLoading && !selectedOrder && orders.length > 0 ? (
-              <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
-                لم نعثر على هذا الطلب ضمن طلبات حسابك.
-              </div>
-            ) : null}
-
             {selectedOrder ? (
-              <article className="rounded-2xl border border-teal-100 bg-white p-4 shadow-sm sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-500">رقم الطلب</p>
-                    <h2 className="mt-1 text-xl font-extrabold text-teal-950" dir="ltr">
-                      {selectedOrder.orderNumber}
-                    </h2>
-                  </div>
-                  <div className="text-sm text-slate-600">
-                    <p className="font-semibold">تاريخ الإنشاء</p>
-                    <p className="mt-1">{formatDate(selectedOrder.createdAt)}</p>
-                  </div>
-                </div>
-
-                {selectedStageIndex < 0 ? (
-                  <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-                    الحالة الحالية: {selectedStatusLabel}
-                  </p>
-                ) : (
-                  <ol className="mt-5 space-y-3">
-                    {CUSTOMER_ORDER_STATUS_STEPS.map((step, index) => {
-                      const completed = index < selectedStageIndex;
-                      const current = index === selectedStageIndex;
-                      const historyEntry = selectedOrder.history.find(
-                        (entry) => getCustomerOrderStageIndex(entry.status.code) === index,
-                      );
-                      return (
-                        <li key={step.code} className="flex gap-3">
-                          <span
-                            aria-hidden="true"
-                            className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${
-                              completed
-                                ? "bg-emerald-600 text-white"
-                                : current
-                                  ? "bg-orange-500 text-white ring-4 ring-orange-100"
-                                  : "bg-slate-100 text-slate-500"
-                            }`}
-                          >
-                            {completed ? "✓" : index + 1}
-                          </span>
-                          <div className="min-w-0 flex-1 border-b border-slate-100 pb-3">
-                            <p className={`font-bold ${current ? "text-orange-800" : completed ? "text-emerald-800" : "text-slate-500"}`}>
-                              {step.label}
-                              {current ? <span className="mr-2 text-xs">(الحالة الحالية)</span> : null}
-                            </p>
-                            {historyEntry ? (
-                              <p className="mt-1 text-xs text-slate-500">{formatDate(historyEntry.createdAt)}</p>
-                            ) : null}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
-
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl bg-slate-50 p-4">
-                    <h3 className="font-bold text-slate-900">مكان الاستلام</h3>
-                    <p className="mt-2 text-sm text-slate-700">
-                      {selectedOrder.pickupAreaName ?? (selectedOrder.pickupSource === "gps" ? "موقع محدد عبر GPS" : "غير محدد")}
-                      {" · "}{selectedOrder.pickupGovernorateName}
-                    </p>
-                    {selectedOrder.pickupAddress ? <p className="mt-1 text-sm text-slate-600">{selectedOrder.pickupAddress}</p> : null}
-                  </div>
-                  <div className="rounded-xl bg-slate-50 p-4">
-                    <h3 className="font-bold text-slate-900">مكان التسليم</h3>
-                    <p className="mt-2 text-sm text-slate-700">
-                      {selectedOrder.dropoffAreaName ?? (selectedOrder.dropoffSource === "gps" ? "موقع محدد عبر GPS" : "غير محدد")}
-                      {" · "}{selectedOrder.dropoffGovernorateName}
-                    </p>
-                    {selectedOrder.dropoffAddress ? <p className="mt-1 text-sm text-slate-600">{selectedOrder.dropoffAddress}</p> : null}
+              <article className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+                
+                {/* رأس الكارت - الحالة الحالية */}
+                <div className="bg-gradient-to-l from-teal-900 to-teal-700 p-5 text-white">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-teal-200">رقم الطلب</p>
+                      <h2 className="text-lg font-extrabold mt-0.5" dir="ltr">{selectedOrder.orderNumber}</h2>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-xs text-teal-200">الحالة الحالية</p>
+                      <p className="font-extrabold text-lg mt-0.5">{selectedStatusLabel}</p>
+                    </div>
                   </div>
                 </div>
 
-                {selectedOrder.details ? (
-                  <div className="mt-3 rounded-xl bg-slate-50 p-4">
-                    <h3 className="font-bold text-slate-900">تفاصيل إضافية</h3>
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{selectedOrder.details}</p>
+                {/* شريط التقدم */}
+                <div className="px-5 pt-5">
+                  <div className="h-2.5 w-full bg-gray-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-teal-500 rounded-full transition-all duration-500"
+                      style={{ width: `${progressPercentage}%` }}
+                    />
                   </div>
-                ) : null}
+                  <div className="flex justify-between mt-2 text-[10px] font-bold text-gray-400">
+                    <span>استلام</span>
+                    <span>تعيين</span>
+                    <span>في الطريق</span>
+                    <span>توصيل</span>
+                  </div>
+                </div>
 
-                {selectedOrder.courier ? (
-                  <section className="mt-4 rounded-xl border border-teal-100 bg-teal-50 p-4">
-                    <h3 className="font-bold text-teal-950">بيانات مندوب الشحن</h3>
-                    <p className="mt-2 text-sm text-teal-900">{selectedOrder.courier.fullName}</p>
-                    {selectedOrder.courier.phone ? (
-                      <a className="mt-1 inline-block text-sm font-bold text-teal-800 underline" href={`tel:${selectedOrder.courier.phone}`}>
-                        {selectedOrder.courier.phone}
-                      </a>
-                    ) : null}
-                  </section>
-                ) : null}
+                {/* تفاصيل بسيطة */}
+                <div className="p-5 space-y-3">
+                  
+                  {/* الاستلام والتسليم */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-teal-50 p-3 text-center">
+                      <p className="text-xs font-bold text-teal-800 mb-1">📍 من</p>
+                      <p className="text-sm font-bold text-gray-800">{selectedOrder.pickupAreaName || "GPS"}</p>
+                      <p className="text-[10px] text-gray-500">{selectedOrder.pickupGovernorateName}</p>
+                    </div>
+                    <div className="rounded-xl bg-orange-50 p-3 text-center">
+                      <p className="text-xs font-bold text-orange-800 mb-1">🏁 إلى</p>
+                      <p className="text-sm font-bold text-gray-800">{selectedOrder.dropoffAreaName || "GPS"}</p>
+                      <p className="text-[10px] text-gray-500">{selectedOrder.dropoffGovernorateName}</p>
+                    </div>
+                  </div>
 
-                {["received", "waiting_courier"].includes(selectedOrder.status.code) ? (
-                  <p className="mt-4 rounded-xl bg-orange-50 p-4 text-sm leading-6 text-orange-950">
-                    سيتواصل مندوب الشحن هاتفيًا خلال دقائق بعد استلام الطلب. لا يسجل التطبيق إجراء المكالمة، لذلك لا يمكن تأكيد حدوثها من هذه الصفحة.
-                  </p>
-                ) : null}
+                  {/* رسالة ودودة */}
+                  {["received", "waiting_courier", "courier_assigned"].includes(selectedOrder.status.code) && (
+                    <div className="rounded-xl bg-blue-50 p-3 text-center">
+                      <p className="text-sm text-blue-800">📞 مندوبنا هيتواصل معاك خلال دقائق لتأكيد الطلب</p>
+                    </div>
+                  )}
 
-                {selectedOrder.rating ? (
-                  <section className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                    <h3 className="font-bold text-emerald-950">تقييمك للطلب</h3>
-                    {selectedOrder.rating.stars !== null &&
-                    Number.isInteger(selectedOrder.rating.stars) &&
-                    selectedOrder.rating.stars >= 1 &&
-                    selectedOrder.rating.stars <= 5 ? (
-                      <p className="mt-2 text-xl tracking-wide text-amber-500" aria-label={`${selectedOrder.rating.stars} من 5 نجوم`}>
-                        {"★".repeat(selectedOrder.rating.stars)}{"☆".repeat(5 - selectedOrder.rating.stars)}
-                      </p>
-                    ) : null}
-                    {selectedOrder.rating.comment ? (
-                      <p className="mt-2 text-sm leading-6 text-emerald-900">{selectedOrder.rating.comment}</p>
-                    ) : null}
-                    {ratingMessage ? (
-                      <p role="status" className="mt-2 text-sm font-semibold text-emerald-800">
-                        {ratingMessage}
-                      </p>
-                    ) : null}
-                    <p className="mt-2 text-xs text-emerald-800">أُرسل في {formatDate(selectedOrder.rating.createdAt)}</p>
-                  </section>
-                ) : canSubmitOrderRating(selectedOrder.status.code, false) ? (
-                  <section className="mt-5 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
-                    <h3 className="font-extrabold text-slate-900">قيّم تجربتك</h3>
-                    <form onSubmit={submitRating} className="mt-3 space-y-4">
-                      <fieldset>
-                        <legend className="text-sm font-semibold text-slate-700">اختر عدد النجوم</legend>
-                        <div className="mt-2 flex flex-wrap gap-2" dir="ltr">
+                  {selectedOrder.status.code === "in_transit" && (
+                    <div className="rounded-xl bg-indigo-50 p-3 text-center">
+                      <p className="text-sm text-indigo-800">🚴 طلبك في الطريق إليك الآن</p>
+                    </div>
+                  )}
+
+                  {selectedOrder.status.code === "delivered" && (
+                    <div className="rounded-xl bg-emerald-50 p-3 text-center">
+                      <p className="text-sm font-bold text-emerald-800">🎉 تم توصيل طلبك بنجاح، شكراً لاستخدامك فالسكة</p>
+                    </div>
+                  )}
+
+                  {/* بيانات المندوب */}
+                  {selectedOrder.courier && (
+                    <div className="rounded-xl border border-teal-100 bg-teal-50/50 p-3">
+                      <p className="text-xs font-bold text-teal-800 mb-1">المندوب</p>
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-bold text-gray-800">{selectedOrder.courier.fullName}</p>
+                        {selectedOrder.courier.phone && (
+                          <a href={`tel:${selectedOrder.courier.phone}`} className="text-sm font-bold text-teal-700 underline">
+                            {selectedOrder.courier.phone}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* التقييم */}
+                  {selectedOrder.status.code === "delivered" && !selectedOrder.rating && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                      <h3 className="font-extrabold text-sm text-gray-900 mb-2">⭐ قيّم تجربتك</h3>
+                      <form onSubmit={submitRating} className="space-y-3">
+                        <div className="flex justify-center gap-2" dir="ltr">
                           {[1, 2, 3, 4, 5].map((stars) => (
                             <button
                               key={stars}
                               type="button"
                               aria-label={`${stars} من 5 نجوم`}
-                              aria-pressed={selectedStars === stars}
                               onClick={() => setSelectedStars(stars)}
-                              className={`min-h-12 min-w-12 rounded-xl text-2xl transition ${
-                                selectedStars >= stars ? "text-amber-500" : "text-slate-300"
+                              className={`text-2xl transition ${
+                                selectedStars >= stars ? "text-amber-500" : "text-gray-300"
                               }`}
                             >
                               ★
                             </button>
                           ))}
                         </div>
-                      </fieldset>
-                      <label className="block text-sm font-semibold text-slate-700">
-                        تعليق اختياري
                         <textarea
                           value={ratingComment}
                           onChange={(event) => setRatingComment(event.target.value)}
                           maxLength={1000}
-                          rows={3}
-                          className="mt-1 min-h-24 w-full rounded-xl border border-slate-300 p-3 font-normal"
-                          placeholder="شاركنا رأيك في تجربة التوصيل"
+                          rows={2}
+                          className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                          placeholder="شاركنا رأيك (اختياري)"
                         />
-                      </label>
-                      {ratingError ? <p role="alert" className="text-sm font-semibold text-red-700">{ratingError}</p> : null}
-                      {ratingMessage ? <p role="status" className="text-sm font-semibold text-emerald-800">{ratingMessage}</p> : null}
-                      <button
-                        type="submit"
-                        disabled={isSubmittingRating || selectedStars === 0}
-                        className="min-h-12 w-full rounded-xl bg-gradient-to-l from-orange-500 to-amber-500 px-5 font-bold text-white shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-                      >
-                        {isSubmittingRating ? "جارٍ إرسال التقييم..." : "إرسال التقييم"}
-                      </button>
-                    </form>
-                  </section>
-                ) : null}
+                        {ratingError && <p className="text-xs font-bold text-red-600">{ratingError}</p>}
+                        {ratingMessage && <p className="text-xs font-bold text-emerald-700">{ratingMessage}</p>}
+                        <button
+                          type="submit"
+                          disabled={isSubmittingRating || selectedStars === 0}
+                          className="w-full rounded-lg bg-amber-500 py-2 text-sm font-bold text-white disabled:opacity-50"
+                        >
+                          {isSubmittingRating ? "جارٍ الإرسال..." : "إرسال التقييم"}
+                        </button>
+                      </form>
+                    </div>
+                  )}
+
+                  {selectedOrder.rating && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center">
+                      <p className="text-xs font-bold text-emerald-800 mb-1">تقييمك</p>
+                      <p className="text-lg text-amber-500">
+                        {"★".repeat(selectedOrder.rating.stars || 0)}{"☆".repeat(5 - (selectedOrder.rating.stars || 0))}
+                      </p>
+                      {selectedOrder.rating.comment && <p className="text-xs text-gray-600 mt-1">{selectedOrder.rating.comment}</p>}
+                    </div>
+                  )}
+
+                </div>
               </article>
-            ) : null}
+            ) : (
+              <div className="text-center py-12 text-gray-500">اختر طلباً من القائمة لعرض تفاصيله</div>
+            )}
           </section>
         </div>
       </div>
