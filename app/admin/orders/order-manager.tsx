@@ -21,6 +21,13 @@ type HistoryEntry = {
   status: Status;
   admin: { email: string } | null;
 };
+type OrderRating = {
+  stars: number | null;
+  comment: string | null;
+  adminReply: string | null;
+  repliedAt: string | null;
+  admin: { email: string } | null;
+};
 type AdminOrder = {
   id: string;
   orderNumber: string;
@@ -40,6 +47,7 @@ type AdminOrder = {
   dropoffSource: string;
   customer: { fullName: string | null; email: string; phone: string | null };
   status: Status;
+  rating: OrderRating | null;
   courierId: string | null;
   courier: Courier | null;
   history: HistoryEntry[];
@@ -63,15 +71,34 @@ function isCourier(value: unknown): value is Courier {
   );
 }
 
+function isOrderRating(value: unknown): value is OrderRating {
+  if (!isRecord(value)) return false;
+  const nullableString = (item: unknown) => item === null || typeof item === "string";
+  return (
+    (value.stars === null ||
+      (typeof value.stars === "number" &&
+        Number.isInteger(value.stars) &&
+        value.stars >= 1 &&
+        value.stars <= 5)) &&
+    nullableString(value.comment) &&
+    nullableString(value.adminReply) &&
+    nullableString(value.repliedAt) &&
+    (value.admin === null ||
+      (isRecord(value.admin) && typeof value.admin.email === "string"))
+  );
+}
+
 function LocationDetails({
   title,
   areaName,
+  governorateName,
   address,
   latitude,
   longitude,
 }: {
   title: string;
   areaName: string | null;
+  governorateName: string;
   address: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -82,7 +109,13 @@ function LocationDetails({
     <div className="rounded-xl border border-teal-100 bg-teal-50/40 p-4">
       <h4 className="font-bold text-slate-900">{title}</h4>
       <p className="mt-2 text-sm font-semibold text-slate-800">
-        المنطقة: {areaName ?? "غير محددة"}
+        {areaName
+          ? `المنطقة: ${areaName}${governorateName ? `، ${governorateName}` : ""}`
+          : governorateName
+            ? `${mapUrl ? "الموقع محدد عبر GPS · " : ""}المحافظة: ${governorateName}`
+          : mapUrl
+            ? "الموقع محدد عبر GPS"
+            : "المنطقة غير محددة"}
       </p>
       {mapUrl ? (
         <a
@@ -191,6 +224,7 @@ function isAdminOrder(value: unknown): value is AdminOrder {
     typeof value.dropoffSource === "string" &&
     customerValid &&
     isStatus(value.status) &&
+    (value.rating === null || isOrderRating(value.rating)) &&
     nullableString(value.courierId) &&
     courierValid &&
     historyValid
@@ -300,10 +334,12 @@ export default function AdminOrderManager() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [statusSelections, setStatusSelections] = useState<Record<string, string>>({});
+  const [ratingReplyDrafts, setRatingReplyDrafts] = useState<Record<string, string>>({});
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderFilter>("all");
   const [isLoading, setIsLoading] = useState(true);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [busyRatingOrderId, setBusyRatingOrderId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [notificationWarningMessage, setNotificationWarningMessage] = useState("");
@@ -348,6 +384,58 @@ export default function AdminOrderManager() {
           message: "تعذر نسخ البيانات. تحقق من صلاحية الحافظة وحاول مرة أخرى.",
         },
       }));
+    }
+  }
+
+  async function saveRatingReply(order: AdminOrder) {
+    if (!order.rating) return;
+    const adminReply = (ratingReplyDrafts[order.id] ?? order.rating.adminReply ?? "").trim();
+    if (!adminReply) {
+      setErrorMessage("اكتب ردًا قبل إرساله.");
+      return;
+    }
+
+    setBusyRatingOrderId(order.id);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const response = await fetch(
+        `/api/admin/orders/${encodeURIComponent(order.id)}/rating`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ adminReply }),
+        },
+      );
+      if (!response.ok) throw new Error(await readError(response, "تعذر حفظ الرد."));
+      const result: unknown = await response.json();
+      if (
+        !isRecord(result) ||
+        typeof result.adminReply !== "string" ||
+        typeof result.repliedAt !== "string" ||
+        !isRecord(result.admin) ||
+        typeof result.admin.email !== "string"
+      ) {
+        throw new Error("استجابة حفظ الرد غير صالحة.");
+      }
+
+      const updatedRating: OrderRating = {
+        ...order.rating,
+        adminReply: result.adminReply,
+        repliedAt: result.repliedAt,
+        admin: { email: result.admin.email },
+      };
+      setOrders((current) =>
+        current.map((item) =>
+          item.id === order.id ? { ...item, rating: updatedRating } : item,
+        ),
+      );
+      setRatingReplyDrafts((current) => ({ ...current, [order.id]: adminReply }));
+      setStatusMessage("تم إرسال رد الإدارة على تقييم الطلب.");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "تعذر حفظ الرد.");
+    } finally {
+      setBusyRatingOrderId(null);
     }
   }
 
@@ -430,6 +518,7 @@ export default function AdminOrderManager() {
   }
 
   const newOrders = orders.filter((order) => order.status.code === "received");
+  const ratedOrdersCount = orders.filter((order) => order.rating !== null).length;
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase("ar-EG");
   const filteredOrders = orders.filter((order) => {
     const matchesSearch =
@@ -479,9 +568,14 @@ export default function AdminOrderManager() {
               </Link>
             </nav>
           </div>
-          <p className="mt-3 text-sm leading-7 text-teal-50">
-            لا يمكن تجاوز مراحل الطلب. يسجل النظام المشرف والوقت مع كل تغيير للحالة.
-          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm leading-7 text-teal-50">
+              تابع حالة الطلبات وتقييم العملاء ورد عليهم من نفس الصفحة.
+            </p>
+            <span className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-sm font-bold text-white">
+              تقييمات العملاء: {isLoading ? "..." : ratedOrdersCount}
+            </span>
+          </div>
         </header>
 
         {errorMessage ? (
@@ -589,16 +683,41 @@ export default function AdminOrderManager() {
                   )
                 : false;
               const copyResult = copyFeedback[order.id];
+              const rating = order.rating;
 
               return (
                 <article
                   id={`order-${order.id}`}
                   key={order.id}
-                  className="scroll-mt-6 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm sm:p-5"
+                  className="scroll-mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
                 >
+                  <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-900">
+                        الطلب <span dir="ltr">{order.orderNumber}</span>
+                      </h2>
+                      <p className="mt-1 text-sm text-slate-500">
+                        تاريخ الطلب: {formatDate(order.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-teal-50 px-3 py-1.5 text-sm font-bold text-teal-900">
+                        {stageIndex >= 0
+                          ? ORDER_STATUS_STEPS[stageIndex].label
+                          : order.status.nameAr}
+                      </span>
+                      {rating ? (
+                        <span className="rounded-full bg-amber-50 px-3 py-1.5 text-sm font-bold text-amber-800">
+                          ★ تقييم العميل
+                          {rating.stars === null ? "" : ` · ${rating.stars}/5`}
+                        </span>
+                      ) : null}
+                    </div>
+                  </header>
+
                   <section
                     aria-label="البيانات الأساسية للطلب"
-                    className="rounded-2xl border border-slate-100 bg-white"
+                    className="rounded-2xl border border-teal-100 bg-white p-4 sm:p-5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                       <h2 className="text-lg font-extrabold text-teal-950">بيانات الطلب</h2>
@@ -627,6 +746,7 @@ export default function AdminOrderManager() {
                       <LocationDetails
                         title="مكان الاستلام"
                         areaName={order.pickupAreaName}
+                        governorateName={order.pickupGovernorateName}
                         address={order.pickupAddress}
                         latitude={order.pickupLat}
                         longitude={order.pickupLng}
@@ -634,18 +754,17 @@ export default function AdminOrderManager() {
                       <LocationDetails
                         title="مكان التسليم"
                         areaName={order.dropoffAreaName}
+                        governorateName={order.dropoffGovernorateName}
                         address={order.dropoffAddress}
                         latitude={order.dropoffLat}
                         longitude={order.dropoffLng}
                       />
-                      {order.details ? (
-                        <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 sm:col-span-2">
-                          <h3 className="text-sm font-bold text-slate-600">تفاصيل الطلب</h3>
-                          <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-800">
-                            {order.details}
-                          </p>
-                        </div>
-                      ) : null}
+                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 sm:col-span-2">
+                        <h3 className="text-sm font-bold text-slate-600">تفاصيل الطلب</h3>
+                        <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-800">
+                          {order.details?.trim() || "لا توجد تفاصيل إضافية."}
+                        </p>
+                      </div>
                     </div>
                     {copyResult ? (
                       <p
@@ -659,101 +778,200 @@ export default function AdminOrderManager() {
                     ) : null}
                   </section>
 
-                  <details className="mt-4 rounded-xl border border-teal-100 bg-teal-50/40 p-3">
-                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 font-bold text-teal-950">
-                      <span>متابعة الطلب والإدارة</span>
-                      <span className="rounded-full bg-white px-3 py-1 text-sm text-teal-900">
-                        {stageIndex >= 0 ? ORDER_STATUS_STEPS[stageIndex].label : order.status.nameAr}
-                      </span>
-                    </summary>
-                    <div className="mt-4 space-y-4">
-                      <div className="grid gap-3 rounded-xl bg-white p-4 sm:grid-cols-2">
-                        <p className="text-sm text-slate-700">
-                          رقم الطلب: <strong dir="ltr">{order.orderNumber}</strong>
-                        </p>
-                        <p className="text-sm text-slate-700">
-                          وقت الإنشاء: <strong>{formatDate(order.createdAt)}</strong>
-                        </p>
-                        {order.courier ? (
-                          <p className="text-sm text-slate-700 sm:col-span-2">
-                            المندوب المسجل: <strong>{order.courier.fullName}</strong> · {order.courier.phone}
+                  {rating ? (
+                    <section
+                      aria-label="تقييم العميل"
+                      className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 sm:p-5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h3 className="text-lg font-extrabold text-amber-950">تقييم العميل</h3>
+                          <div className="mt-2 flex flex-wrap items-center gap-3">
+                            <span
+                              className="text-xl tracking-widest text-amber-500"
+                              aria-label={
+                                rating.stars === null
+                                  ? "لم يحدد العميل عدد النجوم"
+                                  : `تقييم ${rating.stars} من 5 نجوم`
+                              }
+                            >
+                              {Array.from({ length: 5 }, (_, index) => (
+                                <span key={index}>
+                                  {rating.stars !== null && index < rating.stars
+                                    ? "★"
+                                    : "☆"}
+                                </span>
+                              ))}
+                            </span>
+                            <span className="font-bold text-amber-950">
+                              {rating.stars === null
+                                ? "لم يحدد العميل عدد النجوم"
+                                : `${rating.stars} من 5`}
+                            </span>
+                          </div>
+                        </div>
+                        {rating.repliedAt ? (
+                          <p className="text-xs text-slate-600">
+                            {rating.admin
+                              ? `ردّ ${rating.admin.email}`
+                              : "تم الرد"}
+                            {" · "}
+                            {formatDate(rating.repliedAt)}
                           </p>
                         ) : null}
                       </div>
 
-                      <OrderTimeline order={order} />
+                      <p className="mt-3 whitespace-pre-wrap rounded-xl bg-white p-4 text-sm leading-7 text-slate-800">
+                        {rating.comment?.trim() || "لم يضف العميل تعليقًا."}
+                      </p>
+                      {rating.adminReply ? (
+                        <div className="mt-3 rounded-xl border border-teal-100 bg-white p-4">
+                          <h4 className="text-sm font-bold text-teal-900">رد الإدارة</h4>
+                          <p className="mt-1 whitespace-pre-wrap text-sm leading-7 text-slate-700">
+                            {rating.adminReply}
+                          </p>
+                        </div>
+                      ) : null}
+                      <label className="mt-4 block text-sm font-bold text-slate-800">
+                        كتابة رد الإدارة
+                        <textarea
+                          rows={3}
+                          maxLength={2000}
+                          value={
+                            ratingReplyDrafts[order.id] ?? rating.adminReply ?? ""
+                          }
+                          onChange={(event) =>
+                            setRatingReplyDrafts((current) => ({
+                              ...current,
+                              [order.id]: event.target.value,
+                            }))
+                          }
+                          className="mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal leading-6 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-100"
+                          placeholder="اكتب ردًا على تقييم العميل"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={
+                          busyRatingOrderId !== null ||
+                          !(ratingReplyDrafts[order.id] ?? rating.adminReply ?? "").trim()
+                        }
+                        onClick={() => void saveRatingReply(order)}
+                        className="mt-3 min-h-11 rounded-xl bg-teal-700 px-5 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                      >
+                        {busyRatingOrderId === order.id ? "جارٍ إرسال الرد..." : "إرسال الرد"}
+                      </button>
+                    </section>
+                  ) : null}
 
+                  <section
+                    aria-label="حالة الطلب والجدول الزمني"
+                    className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4 sm:p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-lg font-extrabold text-slate-900">
+                        الحالة والجدول الزمني
+                      </h3>
+                      <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-blue-900">
+                        {order.status.nameAr}
+                      </span>
+                    </div>
+                    <div className="mt-4 grid gap-3 rounded-xl bg-white p-4 sm:grid-cols-2">
+                      {order.courier ? (
+                        <p className="text-sm text-slate-700 sm:col-span-2">
+                          المندوب المسجل: <strong>{order.courier.fullName}</strong> ·{" "}
+                          <span dir="ltr">{order.courier.phone}</span>
+                        </p>
+                      ) : null}
+                      <p className="text-sm text-slate-700">
+                        وقت إنشاء الطلب: <strong>{formatDate(order.createdAt)}</strong>
+                      </p>
                       <RouteMapLink
                         pickupLat={order.pickupLat}
                         pickupLng={order.pickupLng}
                         dropoffLat={order.dropoffLat}
                         dropoffLng={order.dropoffLng}
                       />
-
-                      <details className="rounded-xl border border-slate-200 bg-white p-3">
-                        <summary className="cursor-pointer text-sm font-bold text-slate-700">
-                          سجل الحالات والملاحظات
-                        </summary>
-                        <ol className="mt-3 space-y-3">
-                          {order.history.map((entry, index) => (
-                            <li key={`${entry.status.code}-${entry.createdAt}-${index}`} className="text-sm">
-                              <p className="font-semibold text-slate-800">{entry.status.nameAr}</p>
-                              <p className="mt-1 text-xs text-slate-500">
-                                {formatDate(entry.createdAt)}
-                                {entry.admin ? ` · بواسطة المشرف: ${entry.admin.email}` : " · النظام"}
-                              </p>
-                              {entry.note ? <p className="mt-1 text-slate-600">{entry.note}</p> : null}
-                            </li>
-                          ))}
-                        </ol>
-                      </details>
-
-                      {nextStep ? (
-                        <div className="grid gap-3 rounded-xl bg-white p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-                          <label className="text-sm font-semibold text-slate-700">
-                            الحالة التالية المتاحة
-                            <select
-                              value={selectedStatusCode}
-                              onChange={(event) =>
-                                setStatusSelections((current) => ({
-                                  ...current,
-                                  [order.id]: event.target.value,
-                                }))
-                              }
-                              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
-                            >
-                              <option value="">اختر الحالة التالية</option>
-                              <option value={nextStep.code}>{nextStep.label}</option>
-                            </select>
-                          </label>
-                          <label className="text-sm font-semibold text-slate-700">
-                            ملاحظة للتاريخ (اختياري)
-                            <input
-                              value={notes[order.id] ?? ""}
-                              onChange={(event) =>
-                                setNotes((current) => ({ ...current, [order.id]: event.target.value }))
-                              }
-                              maxLength={500}
-                              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 font-normal"
-                              placeholder="أضف ملاحظة عن هذا التحديث"
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            disabled={busyOrderId !== null || !canAdvance}
-                            onClick={() => void advanceOrder(order, selectedStatusCode)}
-                            className="min-h-12 rounded-xl bg-teal-700 px-5 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
-                          >
-                            {busyOrderId === order.id ? "جارٍ التحديث..." : "تحديث الحالة"}
-                          </button>
-                        </div>
-                      ) : (
-                        <p className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">
-                          {order.status.code === "delivered" ? "اكتمل توصيل هذا الطلب." : "لا توجد مرحلة تالية متاحة لهذه الحالة."}
-                        </p>
-                      )}
                     </div>
-                  </details>
+                    <OrderTimeline order={order} />
+
+                    <details className="mt-4 rounded-xl border border-slate-200 bg-white p-3">
+                      <summary className="cursor-pointer text-sm font-bold text-slate-700">
+                        سجل الحالات والملاحظات
+                      </summary>
+                      <ol className="mt-3 space-y-3">
+                        {order.history.map((entry, index) => (
+                          <li
+                            key={`${entry.status.code}-${entry.createdAt}-${index}`}
+                            className="text-sm"
+                          >
+                            <p className="font-semibold text-slate-800">
+                              {entry.status.nameAr}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {formatDate(entry.createdAt)}
+                              {entry.admin
+                                ? ` · بواسطة المشرف: ${entry.admin.email}`
+                                : " · النظام"}
+                            </p>
+                            {entry.note ? (
+                              <p className="mt-1 text-slate-600">{entry.note}</p>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+
+                    {nextStep ? (
+                      <div className="mt-4 grid gap-3 rounded-xl bg-white p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+                        <label className="text-sm font-semibold text-slate-700">
+                          الحالة التالية المتاحة
+                          <select
+                            value={selectedStatusCode}
+                            onChange={(event) =>
+                              setStatusSelections((current) => ({
+                                ...current,
+                                [order.id]: event.target.value,
+                              }))
+                            }
+                            className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3"
+                          >
+                            <option value="">اختر الحالة التالية</option>
+                            <option value={nextStep.code}>{nextStep.label}</option>
+                          </select>
+                        </label>
+                        <label className="text-sm font-semibold text-slate-700">
+                          ملاحظة للتاريخ (اختياري)
+                          <input
+                            value={notes[order.id] ?? ""}
+                            onChange={(event) =>
+                              setNotes((current) => ({
+                                ...current,
+                                [order.id]: event.target.value,
+                              }))
+                            }
+                            maxLength={500}
+                            className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 font-normal"
+                            placeholder="أضف ملاحظة عن هذا التحديث"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={busyOrderId !== null || !canAdvance}
+                          onClick={() => void advanceOrder(order, selectedStatusCode)}
+                          className="min-h-12 rounded-xl bg-teal-700 px-5 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                        >
+                          {busyOrderId === order.id ? "جارٍ التحديث..." : "تحديث الحالة"}
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">
+                        {order.status.code === "delivered"
+                          ? "اكتمل توصيل هذا الطلب."
+                          : "لا توجد مرحلة تالية متاحة لهذه الحالة."}
+                      </p>
+                    )}
+                  </section>
                 </article>
               );
             })}

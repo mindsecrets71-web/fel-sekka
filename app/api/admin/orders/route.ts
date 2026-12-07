@@ -31,6 +31,15 @@ export async function GET() {
         dropoffSource: true,
         customer: { select: { fullName: true, email: true, phone: true } },
         status: { select: { code: true, nameAr: true } },
+        rating: {
+          select: {
+            stars: true,
+            comment: true,
+            adminReply: true,
+            repliedAt: true,
+            repliedByAdmin: { select: { email: true } },
+          },
+        },
         courierId: true,
         courier: { select: { fullName: true, phone: true } },
         history: {
@@ -51,6 +60,15 @@ export async function GET() {
         orders: orders.map((order) => ({
           ...order,
           createdAt: order.createdAt.toISOString(),
+          rating: order.rating
+            ? {
+                stars: order.rating.stars,
+                comment: order.rating.comment,
+                adminReply: order.rating.adminReply,
+                repliedAt: order.rating.repliedAt?.toISOString() ?? null,
+                admin: order.rating.repliedByAdmin,
+              }
+            : null,
           pickupLat: order.pickupLat === null ? null : Number(order.pickupLat),
           pickupLng: order.pickupLng === null ? null : Number(order.pickupLng),
           dropoffLat: order.dropoffLat === null ? null : Number(order.dropoffLat),

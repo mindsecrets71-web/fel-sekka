@@ -56,6 +56,7 @@ model Admin {
 
   statusChanges         OrderStatusHistory[]
   repliedFeedback       Feedback[]
+  repliedRatings        Rating[]
   coordinateSubmissions Area[]               @relation("AreaCoordinateSubmitter")
   coordinateReviews     Area[]               @relation("AreaCoordinateReviewer")
   fareProposals         AreaFareRevision[]   @relation("AreaFareProposer")
@@ -304,17 +305,21 @@ model OrderStatusHistory {
 
 // ===== التقييمات =====
 model Rating {
-  id         String   @id @default(uuid())
-  orderId    String   @unique
-  customerId String
-  courierId  String?
-  stars      Int?
-  comment    String?
-  createdAt  DateTime @default(now())
+  id               String   @id @default(uuid())
+  orderId          String   @unique
+  customerId       String
+  courierId        String?
+  stars            Int?
+  comment          String?
+  adminReply       String?
+  repliedByAdminId String?
+  repliedAt        DateTime?
+  createdAt        DateTime @default(now())
 
-  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  customer Customer @relation(fields: [customerId], references: [id])
-  courier  Courier? @relation(fields: [courierId], references: [id])
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer       Customer @relation(fields: [customerId], references: [id])
+  courier        Courier? @relation(fields: [courierId], references: [id])
+  repliedByAdmin Admin?   @relation(fields: [repliedByAdminId], references: [id], onDelete: SetNull)
 }
 
 // ===== الشكاوى والمقترحات =====

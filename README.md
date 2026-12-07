@@ -74,6 +74,8 @@ The order-flow integration test is opt-in and refuses to run unless `DATABASE_UR
 
 The schema follows this project's `prisma db push` workflow. Review the additive order-area and fare-snapshot fields and back up the target database before synchronizing it.
 
+Administrative replies to customer ratings add nullable fields to `Rating`. Review the schema and back up the target database before synchronizing with `npx prisma db push`, then regenerate Prisma Client with `npx prisma generate`. These commands are not run as part of implementation or tests.
+
 ## Customer notifications and location permissions
 
 The customer settings page separates the customer's opt-in preference from the browser's current permission. Location permission is requested only after an explicit click, and coordinates are not stored by the settings page. The create-order GPS buttons remain one-shot requests for pickup or drop-off independently; choosing a manual area remains available.

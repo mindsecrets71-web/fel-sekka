@@ -1,10 +1,12 @@
 type OrderCopyInput = {
   customer: { fullName: string | null; phone: string | null };
   pickupAreaName: string | null;
+  pickupGovernorateName?: string | null;
   pickupAddress: string | null;
   pickupLat: number | null;
   pickupLng: number | null;
   dropoffAreaName: string | null;
+  dropoffGovernorateName?: string | null;
   dropoffAddress: string | null;
   dropoffLat: number | null;
   dropoffLng: number | null;
@@ -29,13 +31,17 @@ export function getLocationMapUrl(latitude: number | null, longitude: number | n
 
 function formatLocation(
   areaName: string | null,
+  governorateName: string | null | undefined,
   address: string | null,
   latitude: number | null,
   longitude: number | null,
 ) {
   const mapUrl = getLocationMapUrl(latitude, longitude);
+  const locationName = [areaName?.trim(), governorateName?.trim()]
+    .filter((name): name is string => Boolean(name))
+    .join("، ");
   return [
-    `المنطقة: ${areaName || "غير محددة"}`,
+    `المنطقة: ${locationName || "غير محددة"}`,
     mapUrl ? `GPS: ${mapUrl}` : null,
     address?.trim() ? `العنوان: ${address.trim()}` : null,
   ]
@@ -49,12 +55,14 @@ export function formatOrderForWhatsApp(order: OrderCopyInput) {
     `التليفون: ${order.customer.phone || "غير مسجل"}`,
     `من: ${formatLocation(
       order.pickupAreaName,
+      order.pickupGovernorateName,
       order.pickupAddress,
       order.pickupLat,
       order.pickupLng,
     )}`,
     `إلى: ${formatLocation(
       order.dropoffAreaName,
+      order.dropoffGovernorateName,
       order.dropoffAddress,
       order.dropoffLat,
       order.dropoffLng,
