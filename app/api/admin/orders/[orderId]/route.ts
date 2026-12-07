@@ -138,6 +138,39 @@ export async function PATCH(
   }
 }
 
+export async function DELETE(
+  request: Request,
+  context: RouteContext<"/api/admin/orders/[orderId]">,
+) {
+  try {
+    const admin = await getCurrentAdmin();
+    if (!admin) {
+      return NextResponse.json({ error: "ليس لديك صلاحية حذف الطلبات." }, { status: 403 });
+    }
+    if (!isSameOriginRequest(request)) {
+      return NextResponse.json({ error: "مصدر الطلب غير مسموح." }, { status: 403 });
+    }
+
+    const { orderId } = await context.params;
+    const parsedId = z.string().uuid().safeParse(orderId);
+    if (!parsedId.success) {
+      return NextResponse.json({ error: "رقم الطلب غير صالح." }, { status: 400 });
+    }
+
+    const deleted = await prisma.order.deleteMany({
+      where: { id: parsedId.data },
+    });
+    if (deleted.count !== 1) {
+      return NextResponse.json({ error: "الطلب غير موجود." }, { status: 404 });
+    }
+
+    return NextResponse.json({ message: "تم حذف الطلب نهائيًا." });
+  } catch (error) {
+    console.error("Failed to delete admin order:", error);
+    return NextResponse.json({ error: "تعذر حذف الطلب." }, { status: 500 });
+  }
+}
+
 export async function POST(
   request: Request,
   context: RouteContext<"/api/admin/orders/[orderId]">,

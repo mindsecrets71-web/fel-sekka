@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   canAdvanceOrderStatus,
   getOrderStageIndex,
@@ -340,12 +340,16 @@ export default function AdminOrderManager() {
   const [isLoading, setIsLoading] = useState(true);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [busyRatingOrderId, setBusyRatingOrderId] = useState<string | null>(null);
+  const [busyDeleteOrderId, setBusyDeleteOrderId] = useState<string | null>(null);
+  const [pendingDeleteOrder, setPendingDeleteOrder] = useState<AdminOrder | null>(null);
+  const [deleteErrorMessage, setDeleteErrorMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [notificationWarningMessage, setNotificationWarningMessage] = useState("");
   const [copyFeedback, setCopyFeedback] = useState<
     Record<string, { status: "success" | "error"; message: string }>
   >({});
+  const deletedOrderIds = useRef(new Set<string>());
 
   const fetchAdminData = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch("/api/admin/orders", { cache: "no-store", signal });
@@ -354,7 +358,7 @@ export default function AdminOrderManager() {
   }, []);
 
   const applyAdminData = useCallback((payload: AdminOrderData) => {
-    setOrders(payload.orders);
+    setOrders(payload.orders.filter((order) => !deletedOrderIds.current.has(order.id)));
     setErrorMessage("");
   }, []);
 
@@ -516,6 +520,62 @@ export default function AdminOrderManager() {
       setBusyOrderId(null);
     }
   }
+
+  async function deleteOrder() {
+    if (!pendingDeleteOrder) return;
+    const order = pendingDeleteOrder;
+    setBusyDeleteOrderId(order.id);
+    setDeleteErrorMessage("");
+    try {
+      const response = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        throw new Error(await readError(response, "تعذر حذف الطلب."));
+      }
+
+      const result: unknown = await response.json();
+      if (!isRecord(result) || typeof result.message !== "string") {
+        throw new Error("استجابة حذف الطلب غير صالحة.");
+      }
+
+      deletedOrderIds.current.add(order.id);
+      setOrders((current) => current.filter((item) => item.id !== order.id));
+      setStatusSelections((current) => {
+        const next = { ...current };
+        delete next[order.id];
+        return next;
+      });
+      setNotes((current) => {
+        const next = { ...current };
+        delete next[order.id];
+        return next;
+      });
+      setRatingReplyDrafts((current) => {
+        const next = { ...current };
+        delete next[order.id];
+        return next;
+      });
+      setStatusMessage(result.message);
+      setPendingDeleteOrder(null);
+    } catch (error) {
+      setDeleteErrorMessage(error instanceof Error ? error.message : "تعذر حذف الطلب.");
+    } finally {
+      setBusyDeleteOrderId(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingDeleteOrder || busyDeleteOrderId !== null) return;
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPendingDeleteOrder(null);
+        setDeleteErrorMessage("");
+      }
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [busyDeleteOrderId, pendingDeleteOrder]);
 
   const newOrders = orders.filter((order) => order.status.code === "received");
   const ratedOrdersCount = orders.filter((order) => order.rating !== null).length;
@@ -718,6 +778,21 @@ export default function AdminOrderManager() {
                               ★ {rating.stars === null ? "" : `${rating.stars}/5`}
                             </span>
                           )}
+                          <button
+                            type="button"
+                            disabled={
+                              busyDeleteOrderId !== null ||
+                              busyOrderId !== null ||
+                              busyRatingOrderId !== null
+                            }
+                            onClick={() => {
+                              setDeleteErrorMessage("");
+                              setPendingDeleteOrder(order);
+                            }}
+                            className="inline-flex min-h-10 items-center justify-center rounded-xl border border-red-200 bg-white px-4 text-sm font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            حذف الطلب
+                          </button>
                         </div>
                       </header>
 
@@ -952,6 +1027,60 @@ export default function AdminOrderManager() {
           </section>
         )}
       </div>
+
+      {pendingDeleteOrder ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-order-title"
+            aria-describedby="delete-order-warning"
+            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-xl font-bold text-red-700" aria-hidden="true">
+              !
+            </div>
+            <h2 id="delete-order-title" className="mt-4 text-xl font-extrabold text-slate-900">
+              حذف الطلب نهائيًا
+            </h2>
+            <p id="delete-order-warning" className="mt-3 leading-7 text-slate-700">
+              هل أنت متأكد من حذف هذا الطلب نهائياً؟ لا يمكن التراجع عن هذا الإجراء.
+            </p>
+            <p className="mt-2 text-sm font-bold text-slate-600">
+              رقم الطلب: <span dir="ltr">{pendingDeleteOrder.orderNumber}</span>
+            </p>
+            {deleteErrorMessage ? (
+              <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                {deleteErrorMessage}
+              </p>
+            ) : null}
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                autoFocus
+                disabled={busyDeleteOrderId !== null}
+                onClick={() => {
+                  setPendingDeleteOrder(null);
+                  setDeleteErrorMessage("");
+                }}
+                className="min-h-11 rounded-xl border border-slate-300 px-5 font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={busyDeleteOrderId !== null}
+                onClick={() => void deleteOrder()}
+                className="min-h-11 rounded-xl bg-red-700 px-5 font-bold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:bg-red-300"
+              >
+                {busyDeleteOrderId === pendingDeleteOrder.id
+                  ? "جارٍ حذف الطلب..."
+                  : "نعم، احذف الطلب"}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </main>
   );
 }

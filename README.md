@@ -64,6 +64,8 @@ New customer orders use active Suez area IDs, never browser-supplied names or pr
 
 The admin order list polls for new orders and retains unprocessed `received` orders when the dashboard is closed. It displays customer contact details only to active admins. Google Maps location links are derived from saved GPS coordinates; a route link is shown only when both pickup and drop-off coordinates exist.
 
+Active admins can permanently delete an order from `/admin/orders`. Deletion is irreversible and relies on the schema's cascade relations to remove its status history, rating, and order notification records.
+
 ## Admin dashboard and customer feedback
 
 The protected `/admin` dashboard links to order management, fare management, coordinate review, area administration (`/admin/areas/manage`), and customer feedback (`/admin/feedback`). Area records are deactivated rather than physically deleted so historical orders and fare revisions remain intact. Adding or renaming an area does not create or change trip fares.
