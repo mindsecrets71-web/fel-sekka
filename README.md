@@ -34,13 +34,23 @@ npm run db:seed
 
 The current seed activates Suez only and maintains its approved area reference prices in `Area.areaReferencePriceEgp`. This field is not a trip fare and is not used to calculate delivery prices. Area coordinates remain `NULL` until verified coordinates are supplied. Existing governorates and areas are deactivated, not deleted.
 
-## Area coordinate review and road-distance checks
+## Admin authentication
 
-The `/admin/areas` page and its APIs require a Google-authenticated session whose email has an active `Admin` row with the `admin` role. To bootstrap that record, set `INITIAL_ADMIN_EMAIL` in the local `.env` to the intended Google account and run:
+The `/admin` pages and admin APIs require an active `Admin` row with the `admin` role. Sign in at `/admin/login` with the admin email and password; passwords are stored as bcrypt hashes. Customer Google sign-in at `/login` is unchanged. To create the initial credentials-based admin, set `INITIAL_ADMIN_EMAIL` (defaults to `admin@fel-sekka.local`) and `INITIAL_ADMIN_PASSWORD` in `.env`, then run:
+
+```bash
+npm run admin:seed
+```
+
+The seed command creates the account only if it does not already exist. Existing Google-authenticated admins can still be bootstrapped by setting `INITIAL_ADMIN_EMAIL` to their Google account email and running:
 
 ```bash
 npm run admin:bootstrap
 ```
+
+## Area coordinate review and road-distance checks
+
+The `/admin/areas` page and its APIs require an active admin account.
 
 Coordinates must be entered with a source, are saved as `UNDER_REVIEW`, and require an explicit approval action. Editing an approved location returns it to review. The workflow never assigns coordinates automatically.
 

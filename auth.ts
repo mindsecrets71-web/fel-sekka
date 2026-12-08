@@ -1,14 +1,48 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
+import Credentials from "next-auth/providers/credentials";
+import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { findAdminByEmail } from "@/lib/admin-access";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: process.env.AUTH_SECRET,
-  providers: [Google],
+  providers: [
+    Google,
+    Credentials({
+      credentials: {
+        email: {},
+        password: {},
+      },
+      async authorize(credentials) {
+        const email = typeof credentials.email === "string" ? credentials.email.trim() : "";
+        const password = typeof credentials.password === "string" ? credentials.password : "";
+        if (!email || !password) return null;
+
+        const admin = await prisma.admin.findFirst({
+          where: {
+            email: { equals: email, mode: "insensitive" },
+            role: "admin",
+            isActive: true,
+          },
+          select: { id: true, email: true, passwordHash: true },
+        });
+        if (!admin?.passwordHash || !(await bcrypt.compare(password, admin.passwordHash))) {
+          return null;
+        }
+
+        return { id: admin.id, name: admin.email, email: admin.email, role: "admin" };
+      },
+    }),
+  ],
   callbacks: {
-    async signIn({ user }) {
+    async signIn({ user, account }) {
       if (!user.email) return false;
+
+      if (account?.provider === "credentials") {
+        const admin = await findAdminByEmail(user.email);
+        return Boolean(admin?.isActive);
+      }
 
       const admin = await findAdminByEmail(user.email);
       if (admin) return admin.isActive;
@@ -31,7 +65,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (session.user?.email) {
         const admin = await findAdminByEmail(session.user.email);
         if (admin) {
-          if (admin.isActive) session.user.role = "admin";
+          if (admin.isActive) {
+            session.user.id = admin.id;
+            session.user.role = "admin";
+          }
           return session;
         }
 

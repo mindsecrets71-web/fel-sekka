@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/seed.ts",
     "admin:bootstrap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/bootstrap-admin.ts",
+    "admin:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/seed-admin.ts",
     "test:complete-profile": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/complete-profile.test.mjs",
     "test:orders:integration": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/order-tracking.integration.test.mjs",
     "test:order-pricing": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/order-validation.test.mjs tests/approved-fare-lookup.test.mjs",
