@@ -52,3 +52,7 @@ export function canAdvanceOrderStatus(
 export function canSubmitOrderRating(statusCode: string, alreadyRated: boolean) {
   return statusCode === "delivered" && !alreadyRated;
 }
+
+export function canCancelCustomerOrder(statusCode: string) {
+  return statusCode === "received" || statusCode === "reviewing";
+}

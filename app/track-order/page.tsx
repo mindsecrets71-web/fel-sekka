@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  canCancelCustomerOrder,
   canSubmitOrderRating,
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
@@ -172,6 +173,9 @@ function TrackOrderContent() {
   const [ratingError, setRatingError] = useState("");
   const [ratingMessage, setRatingMessage] = useState("");
   const [isSubmittingRating, setIsSubmittingRating] = useState(false);
+  const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
+  const [isCancellingOrder, setIsCancellingOrder] = useState(false);
+  const [cancelError, setCancelError] = useState("");
   const loadingRef = useRef(false);
 
   const fetchOrders = useCallback(async (signal?: AbortSignal) => {
@@ -240,11 +244,53 @@ function TrackOrderContent() {
     selectedOrder?.orderNumber === createdOrderNumber;
 
   function selectOrder(orderNumber: string) {
+    setIsCancelDialogOpen(false);
+    setCancelError("");
     setRatingError("");
     setRatingMessage("");
     setSelectedStars(0);
     setRatingComment("");
     router.push(`/track-order?orderNumber=${encodeURIComponent(orderNumber)}`, { scroll: false });
+  }
+
+  async function cancelSelectedOrder() {
+    setCancelError("");
+    if (!selectedOrder || !canCancelCustomerOrder(selectedOrder.status.code)) {
+      setCancelError("لا يمكن إلغاء الطلب بعد بدء تنفيذه.");
+      return;
+    }
+
+    setIsCancellingOrder(true);
+    try {
+      const response = await fetch(`/api/orders/${encodeURIComponent(selectedOrder.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "cancelled" }),
+      });
+      if (!response.ok) {
+        throw new Error(await readError(response, "تعذر إلغاء الطلب."));
+      }
+
+      const result: unknown = await response.json().catch(() => null);
+      if (!isRecord(result)) {
+        throw new Error("تعذر قراءة حالة الطلب بعد الإلغاء.");
+      }
+      const cancelledStatus = result.status;
+      if (!isStatus(cancelledStatus)) {
+        throw new Error("تعذر قراءة حالة الطلب بعد الإلغاء.");
+      }
+
+      setOrders((currentOrders) =>
+        currentOrders.map((order) =>
+          order.id === selectedOrder.id ? { ...order, status: cancelledStatus } : order,
+        ),
+      );
+      setIsCancelDialogOpen(false);
+    } catch (error) {
+      setCancelError(error instanceof Error ? error.message : "تعذر إلغاء الطلب.");
+    } finally {
+      setIsCancellingOrder(false);
+    }
   }
 
   async function submitRating(event: FormEvent<HTMLFormElement>) {
@@ -425,6 +471,20 @@ function TrackOrderContent() {
 
                 {/* تفاصيل بسيطة */}
                 <div className="p-5 space-y-3">
+                  {canCancelCustomerOrder(selectedOrder.status.code) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCancelError("");
+                        setIsCancelDialogOpen(true);
+                      }}
+                      disabled={isCancellingOrder}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-500 py-2.5 text-sm font-bold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <span aria-hidden="true">×</span>
+                      إلغاء الطلب
+                    </button>
+                  )}
                   
                   {/* الاستلام والتسليم */}
                   <div className="grid grid-cols-2 gap-3">
@@ -523,6 +583,45 @@ function TrackOrderContent() {
             )}
           </section>
         </div>
+        {isCancelDialogOpen && selectedOrder && canCancelCustomerOrder(selectedOrder.status.code) && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="cancel-order-title"
+              className="w-full max-w-sm rounded-2xl bg-white p-5 text-center shadow-xl"
+              dir="rtl"
+            >
+              <h2 id="cancel-order-title" className="text-lg font-extrabold text-slate-900">
+                تأكيد إلغاء الطلب
+              </h2>
+              <p className="mt-3 text-sm text-slate-600">هل أنت متأكد من إلغاء الطلب؟</p>
+              {cancelError && (
+                <p role="alert" className="mt-3 text-sm font-bold text-red-600">
+                  {cancelError}
+                </p>
+              )}
+              <div className="mt-5 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsCancelDialogOpen(false)}
+                  disabled={isCancellingOrder}
+                  className="flex-1 rounded-lg bg-gray-200 py-2.5 text-sm font-bold text-gray-800 transition hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  تراجع
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void cancelSelectedOrder()}
+                  disabled={isCancellingOrder}
+                  className="flex-1 rounded-lg bg-red-500 py-2.5 text-sm font-bold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isCancellingOrder ? "جارٍ الإلغاء..." : "تأكيد الإلغاء"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </main>
   );

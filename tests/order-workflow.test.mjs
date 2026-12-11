@@ -2,12 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canAdvanceOrderStatus,
+  canCancelCustomerOrder,
   canSubmitOrderRating,
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
   getCustomerOrderStatusLabel,
   ORDER_STATUS_STEPS,
 } from "../lib/order-workflow.ts";
+
+test("allows cancellation only before pickup begins", () => {
+  assert.equal(canCancelCustomerOrder("received"), true);
+  assert.equal(canCancelCustomerOrder("reviewing"), true);
+  assert.equal(canCancelCustomerOrder("picking_up"), false);
+  assert.equal(canCancelCustomerOrder("picked_up"), false);
+  assert.equal(canCancelCustomerOrder("shipped"), false);
+  assert.equal(canCancelCustomerOrder("delivered"), false);
+  assert.equal(canCancelCustomerOrder("cancelled"), false);
+});
 
 test("supports the four customer-facing states and permits one rating after delivery", () => {
   const lifecycle = ORDER_STATUS_STEPS.map(({ code }) => code);

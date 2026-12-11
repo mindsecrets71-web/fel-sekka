@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { listAdminFares } from "@/lib/admin-fares";
 import { getCurrentAdmin } from "@/lib/admin-auth";
-import AreaFareManager from "./fare-manager";
+import PricingManager from "./fare-manager";
+import { mapPricingData } from "./pricingData";
 
 export default function AdminFaresPage() {
   return (
@@ -25,5 +26,5 @@ async function AdminFaresContent() {
   if (!admin) redirect("/admin/login");
 
   const initialData = await listAdminFares();
-  return <AreaFareManager initialData={initialData} />;
+  return <PricingManager initialData={mapPricingData(initialData)} />;
 }
