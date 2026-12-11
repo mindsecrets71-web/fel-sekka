@@ -52,7 +52,7 @@ const areas = [
   
   // السعر 60
   { name: "كهرباء عتاقة", price: 60 },
-  { name: "السادات", price: 60 }, // السعر الأعلى
+  { name: "السادات", price: 60 },
   { name: "الساحل", price: 60 },
   { name: "الفار", price: 60 },
   { name: "أبو عارف", price: 60 },
@@ -84,7 +84,7 @@ const areas = [
   { name: "بطوارئ", price: 120 },
   { name: "السمدة", price: 120 },
   { name: "مجاورة", price: 120 },
-  { name: "قيادة الجيش", price: 130 }, // السعر الأعلى
+  { name: "قيادة الجيش", price: 130 },
   
   // السعر 130
   { name: "البطوارئ", price: 130 },
@@ -127,9 +127,15 @@ async function main() {
     throw new Error("محافظة السويس غير موجودة. شغل seed المحافظات الأول.");
   }
 
-  // مسح المناطق القديمة أولاً
-  await prisma.area.deleteMany({ where: { governorateId: suez.id } });
+  // 1. مسح أسعار المناطق القديمة أولاً
+  await prisma.areaFare.deleteMany({});
+  console.log("✅ تم مسح أسعار المناطق القديمة.");
 
+  // 2. مسح المناطق القديمة
+  await prisma.area.deleteMany({ where: { governorateId: suez.id } });
+  console.log("✅ تم مسح المناطق القديمة.");
+
+  // 3. إضافة المناطق الجديدة
   for (const area of areas) {
     await prisma.area.create({
       data: {
