@@ -1,77 +1,46 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getAreaReferenceFare } from "@/lib/area-reference-fares";
 
-export async function GET(request: Request) {
-  const searchParams = new URL(request.url).searchParams;
-  const pickupAreaIdValue = searchParams.get("pickupAreaId");
-  const dropoffAreaIdValue = searchParams.get("dropoffAreaId");
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const pickupAreaId = searchParams.get("pickupAreaId");
+  const dropoffAreaId = searchParams.get("dropoffAreaId");
 
-  if (
-    !pickupAreaIdValue ||
-    !/^[1-9]\d*$/.test(pickupAreaIdValue) ||
-    !dropoffAreaIdValue ||
-    !/^[1-9]\d*$/.test(dropoffAreaIdValue)
-  ) {
-    return NextResponse.json(
-      { error: "اختر منطقة الاستلام ومنطقة التسليم." },
-      { status: 400, headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
-  const pickupAreaId = Number(pickupAreaIdValue);
-  const dropoffAreaId = Number(dropoffAreaIdValue);
-  if (!Number.isSafeInteger(pickupAreaId) || !Number.isSafeInteger(dropoffAreaId)) {
-    return NextResponse.json(
-      { error: "اختر منطقة الاستلام ومنطقة التسليم." },
-      { status: 400, headers: { "Cache-Control": "no-store" } },
-    );
+  if (!pickupAreaId || !dropoffAreaId) {
+    return NextResponse.json({ available: false, message: "اختر المنطقتين أولاً." });
   }
 
   try {
-    const governorate = await prisma.governorate.findUnique({
-      where: { nameAr: "السويس" },
-      select: { id: true, isActive: true },
+    const pickupArea = await prisma.area.findUnique({
+      where: { id: Number(pickupAreaId) },
+      select: { areaReferencePriceEgp: true },
     });
-    if (!governorate?.isActive) {
-      return NextResponse.json(
-        { error: "السعر غير متاح" },
-        { status: 404, headers: { "Cache-Control": "no-store" } },
-      );
+    const dropoffArea = await prisma.area.findUnique({
+      where: { id: Number(dropoffAreaId) },
+      select: { areaReferencePriceEgp: true },
+    });
+
+    if (!pickupArea || !dropoffArea) {
+      return NextResponse.json({ available: false, message: "إحدى المناطق غير موجودة." });
     }
 
-    const areas = await prisma.area.findMany({
-      where: {
-        id: { in: [pickupAreaId, dropoffAreaId] },
-        governorateId: governorate.id,
-        isActive: true,
-      },
-      select: { id: true, areaReferencePriceEgp: true },
-    });
-    const areasById = new Map(areas.map((area) => [area.id, area]));
-    const pickupArea = areasById.get(pickupAreaId);
-    const dropoffArea = areasById.get(dropoffAreaId);
-    const fare = getAreaReferenceFare(
-      pickupArea?.areaReferencePriceEgp ?? null,
-      dropoffArea?.areaReferencePriceEgp ?? null,
-    );
+    const pickupPrice = pickupArea.areaReferencePriceEgp ?? 0;
+    const dropoffPrice = dropoffArea.areaReferencePriceEgp ?? 0;
 
-    if (fare === null) {
-      return NextResponse.json(
-        { error: "السعر غير متاح" },
-        { status: 404, headers: { "Cache-Control": "no-store" } },
-      );
+    // السعر هو الأعلى بين سعري المنطقتين
+    const finalPrice = Math.max(pickupPrice, dropoffPrice);
+
+    if (finalPrice === 0) {
+      return NextResponse.json({ available: false, message: "السعر غير متاح لهذه المنطقة." });
     }
 
-    return NextResponse.json(
-      { available: true, priceEgp: fare.toFixed(2), currency: "EGP" },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return NextResponse.json({
+      available: true,
+      priceEgp: finalPrice.toFixed(2),
+      currency: "EGP",
+    });
   } catch (error) {
-    console.error("Failed to load area reference fare:", error);
-    return NextResponse.json(
-      { error: "تعذر التحقق من السعر حاليًا." },
-      { status: 500, headers: { "Cache-Control": "no-store" } },
-    );
+    console.error(error);
+    return NextResponse.json({ available: false, message: "تعذر جلب السعر." }, { status: 500 });
   }
 }
