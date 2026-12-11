@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { getPricingData } from "./pricingData";
 
@@ -9,7 +10,21 @@ function formatPrice(price: number) {
   return `${new Intl.NumberFormat("ar-EG").format(price)} جنيه`;
 }
 
-export default async function PriceListPage({ searchParams }: PriceListPageProps) {
+export default function PriceListPage({ searchParams }: PriceListPageProps) {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-slate-600" dir="rtl">
+          جارٍ تحميل قائمة الأسعار...
+        </main>
+      }
+    >
+      <PriceListContent searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function PriceListContent({ searchParams }: PriceListPageProps) {
   const params = await searchParams;
   const searchParam = params.search;
   const search = (Array.isArray(searchParam) ? searchParam[0] ?? "" : searchParam ?? "").trim();
