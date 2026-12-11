@@ -71,7 +71,7 @@ async function PriceListContent({ searchParams }: PriceListPageProps) {
             </button>
           </div>
           <p className="mt-3 text-xs leading-5 text-slate-500">
-            السعر المعروض يُحسب بالطريقة المعتمدة عند إنشاء الطلب: الأعلى بين السعرين المرجعيين للمنطقتين.
+            يظهر السعر المعتمد للمشوار إن وُجد، وإلا يُحسب من السعر المرجعي الأعلى للمنطقتين.
           </p>
         </form>
 

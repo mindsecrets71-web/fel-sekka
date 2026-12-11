@@ -155,25 +155,31 @@ export default function PricingManager({ initialData }: { initialData: PricingDa
           >
             <label className="text-sm font-semibold">
               منطقة الاستلام
-              <input
-                list="pricing-area-options"
+              <select
                 value={pickupArea}
                 onChange={(event) => setPickupArea(event.target.value)}
                 required
-                autoComplete="off"
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 font-normal"
-              />
+              >
+                <option value="">اختر منطقة الاستلام</option>
+                {data.areas.map((area) => (
+                  <option key={area.id} value={area.nameAr}>{area.nameAr}</option>
+                ))}
+              </select>
             </label>
             <label className="text-sm font-semibold">
               منطقة التسليم
-              <input
-                list="pricing-area-options"
+              <select
                 value={dropoffArea}
                 onChange={(event) => setDropoffArea(event.target.value)}
                 required
-                autoComplete="off"
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 font-normal"
-              />
+              >
+                <option value="">اختر منطقة التسليم</option>
+                {data.areas.map((area) => (
+                  <option key={area.id} value={area.nameAr}>{area.nameAr}</option>
+                ))}
+              </select>
             </label>
             <label className="text-sm font-semibold">
               السعر (جنيه)
@@ -196,11 +202,6 @@ export default function PricingManager({ initialData }: { initialData: PricingDa
             >
               {isSaving ? "جارٍ الحفظ..." : "إضافة سعر جديد"}
             </button>
-            <datalist id="pricing-area-options">
-              {data.areas.map((area) => (
-                <option key={area.id} value={area.nameAr} />
-              ))}
-            </datalist>
           </form>
         ) : null}
 

@@ -4,7 +4,8 @@ import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { getAreaReferenceFare } from "@/lib/area-reference-fares";
+import { getApprovedAreaFare } from "@/lib/approved-area-fares";
+import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { createOrderSchema, isValidCustomerPhone } from "@/lib/order-validation";
 import { recordOrderNotification } from "@/lib/order-notifications";
 
@@ -319,7 +320,13 @@ export async function POST(request: Request) {
             const transactionAreasById = new Map(
               transactionAreas.map((area) => [area.id, area]),
             );
-            const fare = getAreaReferenceFare(
+            const approvedPairPrice = await getApprovedAreaFare(
+              transaction,
+              orderInput.pickupAreaId,
+              orderInput.dropoffAreaId,
+            );
+            const fare = getAreaPairFare(
+              approvedPairPrice,
               transactionAreasById.get(orderInput.pickupAreaId)?.areaReferencePriceEgp ?? null,
               transactionAreasById.get(orderInput.dropoffAreaId)?.areaReferencePriceEgp ?? null,
             );

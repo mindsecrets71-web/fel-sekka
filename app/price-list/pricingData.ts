@@ -1,4 +1,6 @@
-import { getAreaReferenceFare } from "@/lib/area-reference-fares";
+import { AreaFareRevisionStatus } from "@prisma/client";
+import { canonicalizeAreaPair, getCurrentApprovedPairPrice } from "@/lib/area-fare-pairs";
+import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { prisma } from "@/lib/db";
 
 export type PricingRoute = {
@@ -21,56 +23,82 @@ export async function getPricingData(search: string) {
   }
 
   const areas = await prisma.area.findMany({
-    where: {
-      governorateId: governorate.id,
-      areaReferencePriceEgp: { not: null },
-    },
+    where: { governorateId: governorate.id },
     select: {
+      id: true,
       nameAr: true,
       isActive: true,
       areaReferencePriceEgp: true,
     },
     orderBy: { nameAr: "asc" },
   });
-  const pricedAreas = areas.filter(
-    (area): area is typeof area & { areaReferencePriceEgp: number } =>
-      area.areaReferencePriceEgp !== null,
-  );
-  const query = search.trim().toLocaleLowerCase("ar");
-  const totalRouteCount = pricedAreas.length * pricedAreas.length;
-  const routes: PricingRoute[] = [];
-  let matchingRouteCount = 0;
 
-  if (!query) {
-    return { routes, totalRouteCount, matchingRouteCount };
+  const areaIds = areas.map((area) => area.id);
+  const pairFares = areaIds.length === 0
+    ? []
+    : await prisma.areaFare.findMany({
+        where: {
+          lowerAreaId: { in: areaIds },
+          upperAreaId: { in: areaIds },
+          currentPriceEgp: { not: null },
+        },
+        select: {
+          lowerAreaId: true,
+          upperAreaId: true,
+          currentPriceEgp: true,
+          revisions: {
+            where: { status: AreaFareRevisionStatus.APPROVED },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { priceEgp: true },
+          },
+        },
+      });
+  const approvedPairPrices = new Map<string, string>();
+  for (const fare of pairFares) {
+    const price = getCurrentApprovedPairPrice(
+      fare.currentPriceEgp?.toFixed(2) ?? null,
+      fare.revisions[0]?.priceEgp.toFixed(2) ?? null,
+    );
+    if (price !== null) {
+      approvedPairPrices.set(`${fare.lowerAreaId}:${fare.upperAreaId}`, price);
+    }
   }
 
-  for (const from of pricedAreas) {
-    for (const to of pricedAreas) {
-      if (
-        !from.nameAr.toLocaleLowerCase("ar").includes(query) &&
-        !to.nameAr.toLocaleLowerCase("ar").includes(query)
-      ) {
-        continue;
-      }
+  const query = search.trim().toLocaleLowerCase("ar");
+  const allRoutes: PricingRoute[] = [];
 
-      const price = getAreaReferenceFare(
+  for (const from of areas) {
+    for (const to of areas) {
+      const pair = canonicalizeAreaPair(from.id, to.id);
+      const approvedPairPrice = approvedPairPrices.get(
+        `${pair.lowerAreaId}:${pair.upperAreaId}`,
+      ) ?? null;
+      const price = getAreaPairFare(
+        approvedPairPrice,
         from.areaReferencePriceEgp,
         to.areaReferencePriceEgp,
       );
       if (price === null) continue;
 
-      matchingRouteCount += 1;
-      if (routes.length < MAX_SEARCH_RESULTS) {
-        routes.push({
-          from: from.nameAr,
-          to: to.nameAr,
-          price,
-          isActive: from.isActive && to.isActive,
-        });
-      }
+      allRoutes.push({
+        from: from.nameAr,
+        to: to.nameAr,
+        price,
+        isActive: from.isActive && to.isActive,
+      });
     }
   }
 
-  return { routes, totalRouteCount, matchingRouteCount };
+  const matchingRoutes = query
+    ? allRoutes.filter((route) =>
+        `${route.from} ${route.to}`.toLocaleLowerCase("ar").includes(query),
+      )
+    : [];
+
+  return {
+    routes: matchingRoutes.slice(0, MAX_SEARCH_RESULTS),
+    totalRouteCount: allRoutes.length,
+    matchingRouteCount: matchingRoutes.length,
+  };
 }

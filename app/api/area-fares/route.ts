@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getApprovedAreaFare } from "@/lib/approved-area-fares";
+import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { prisma } from "@/lib/db";
 
 export async function GET(req: Request) {
@@ -10,13 +12,24 @@ export async function GET(req: Request) {
     return NextResponse.json({ available: false, message: "اختر المنطقتين أولاً." });
   }
 
+  const parsedPickupAreaId = Number(pickupAreaId);
+  const parsedDropoffAreaId = Number(dropoffAreaId);
+  if (
+    !Number.isSafeInteger(parsedPickupAreaId) ||
+    parsedPickupAreaId < 1 ||
+    !Number.isSafeInteger(parsedDropoffAreaId) ||
+    parsedDropoffAreaId < 1
+  ) {
+    return NextResponse.json({ error: "رقم إحدى المنطقتين غير صالح." }, { status: 400 });
+  }
+
   try {
     const pickupArea = await prisma.area.findUnique({
-      where: { id: Number(pickupAreaId) },
+      where: { id: parsedPickupAreaId },
       select: { areaReferencePriceEgp: true },
     });
     const dropoffArea = await prisma.area.findUnique({
-      where: { id: Number(dropoffAreaId) },
+      where: { id: parsedDropoffAreaId },
       select: { areaReferencePriceEgp: true },
     });
 
@@ -24,13 +37,18 @@ export async function GET(req: Request) {
       return NextResponse.json({ available: false, message: "إحدى المناطق غير موجودة." });
     }
 
-    const pickupPrice = pickupArea.areaReferencePriceEgp ?? 0;
-    const dropoffPrice = dropoffArea.areaReferencePriceEgp ?? 0;
+    const approvedPairPrice = await getApprovedAreaFare(
+      prisma,
+      parsedPickupAreaId,
+      parsedDropoffAreaId,
+    );
+    const finalPrice = getAreaPairFare(
+      approvedPairPrice,
+      pickupArea.areaReferencePriceEgp,
+      dropoffArea.areaReferencePriceEgp,
+    );
 
-    // السعر هو الأعلى بين سعري المنطقتين
-    const finalPrice = Math.max(pickupPrice, dropoffPrice);
-
-    if (finalPrice === 0) {
+    if (finalPrice === null) {
       return NextResponse.json({ available: false, message: "السعر غير متاح لهذه المنطقة." });
     }
 
