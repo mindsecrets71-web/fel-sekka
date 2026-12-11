@@ -100,26 +100,24 @@ const areas = [
 ];
 
 async function main() {
-  await prisma.$transaction(async (transaction) => {
-    const suez = await transaction.governorate.findUnique({ where: { nameAr: "السويس" } });
-    if (!suez) {
-      throw new Error("محافظة السويس غير موجودة. شغل seed المحافظات الأول.");
-    }
+  const suez = await prisma.governorate.findUnique({ where: { nameAr: "السويس" } });
+  if (!suez) {
+    throw new Error("محافظة السويس غير موجودة. شغل seed المحافظات الأول.");
+  }
 
-    await transaction.areaFareRevision.deleteMany({});
-    await transaction.areaFare.deleteMany({});
-    await transaction.area.deleteMany({});
+  await prisma.areaFareRevision.deleteMany({});
+  await prisma.areaFare.deleteMany({});
+  await prisma.area.deleteMany({ where: { governorateId: suez.id } });
 
-    for (const area of areas) {
-      await transaction.area.create({
-        data: {
-          nameAr: area.name,
-          governorateId: suez.id,
-          areaReferencePriceEgp: area.price,
-        },
-      });
-    }
-  }, { maxWait: 10000, timeout: 60000 });
+  for (const area of areas) {
+    await prisma.area.create({
+      data: {
+        nameAr: area.name,
+        governorateId: suez.id,
+        areaReferencePriceEgp: area.price,
+      },
+    });
+  }
 
   console.log("✅ تم مسح الأسعار والمناطق القديمة وإضافة المناطق الجديدة.");
   console.log(`✅ تم إضافة ${areas.length} منطقة بأسعارها.`);
