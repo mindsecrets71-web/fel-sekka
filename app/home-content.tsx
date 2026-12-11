@@ -77,7 +77,21 @@ export default function HomeContent() {
             <p className="text-[11px] text-gray-500 mt-1">رأيك يهمنا</p>
           </Link>
         </div>
-
+<Link 
+  href="/price-list" 
+  className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-teal-50 group relative overflow-hidden flex flex-col items-center text-center"
+>
+  <div className="w-full h-32 relative mb-4 rounded-xl overflow-hidden">
+    <Image 
+      src="/price-list.png" 
+      alt="قائمة الأسعار" 
+      fill 
+      className="object-cover"
+    />
+  </div>
+  <h2 className="text-xl font-bold text-teal-900 mb-2">قائمة الأسعار</h2>
+  <p className="text-gray-500 text-sm leading-relaxed">اعرف سعر التوصيل لأي منطقة</p>
+</Link>
         {/* 5. شريط المزايا (صغير) */}
         <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
           <div className="flex justify-around items-center text-center">
