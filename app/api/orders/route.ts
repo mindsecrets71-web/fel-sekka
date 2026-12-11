@@ -4,6 +4,7 @@ import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import { getAreaReferenceFare } from "@/lib/area-reference-fares";
 import { createOrderSchema, isValidCustomerPhone } from "@/lib/order-validation";
 import { recordOrderNotification } from "@/lib/order-notifications";
 
@@ -305,7 +306,7 @@ export async function POST(request: Request) {
                 isActive: true,
                 governorateId: operatingGovernorate.id,
               },
-              select: { id: true },
+              select: { id: true, areaReferencePriceEgp: true },
             });
             const selectedAreaCount = new Set([
               orderInput.pickupAreaId,
@@ -315,8 +316,23 @@ export async function POST(request: Request) {
               return { kind: "area-unavailable" as const };
             }
 
-            // تم تثبيت السعر مؤقتاً بـ 40 جنيه لكل المشاوير
-            const farePriceEgp = "40.00";
+            const transactionAreasById = new Map(
+              transactionAreas.map((area) => [area.id, area]),
+            );
+            const fare = getAreaReferenceFare(
+              transactionAreasById.get(orderInput.pickupAreaId)?.areaReferencePriceEgp ?? null,
+              transactionAreasById.get(orderInput.dropoffAreaId)?.areaReferencePriceEgp ?? null,
+            );
+            if (fare === null) {
+              return { kind: "fare-unavailable" as const };
+            }
+            const farePriceEgp = fare.toFixed(2);
+            if (
+              parsed.data.expectedFarePriceEgp &&
+              parsed.data.expectedFarePriceEgp !== farePriceEgp
+            ) {
+              return { kind: "fare-changed" as const, farePriceEgp };
+            }
 
             const receivedStatus = await transaction.orderStatus.findUnique({
               where: { code: "received" },
@@ -376,6 +392,22 @@ export async function POST(request: Request) {
         if (creation.kind === "area-unavailable") {
           return NextResponse.json(
             { error: "إحدى المنطقتين لم تعد نشطة. حدّث قائمة المناطق." },
+            { status: 409 },
+          );
+        }
+        if (creation.kind === "fare-unavailable") {
+          return NextResponse.json(
+            { error: "السعر غير متاح", code: "FARE_UNAVAILABLE" },
+            { status: 409 },
+          );
+        }
+        if (creation.kind === "fare-changed") {
+          return NextResponse.json(
+            {
+              error: "تغير سعر المشوار. راجع السعر الجديد ثم حاول مجددًا.",
+              code: "FARE_CHANGED",
+              priceEgp: creation.farePriceEgp,
+            },
             { status: 409 },
           );
         }

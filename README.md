@@ -32,7 +32,7 @@ npx prisma generate
 npm run db:seed
 ```
 
-The current seed activates Suez only and maintains its approved area reference prices in `Area.areaReferencePriceEgp`. This field is not a trip fare and is not used to calculate delivery prices. Area coordinates remain `NULL` until verified coordinates are supplied. Existing governorates and areas are deactivated, not deleted.
+The current seed activates Suez only and maintains its area reference prices in `Area.areaReferencePriceEgp`. New order prices use the higher reference price of the selected pickup and drop-off areas; an order cannot be created if either price is missing. Area coordinates remain `NULL` until verified coordinates are supplied. Existing governorates and areas are deactivated, not deleted.
 
 ## Admin authentication
 
@@ -68,9 +68,9 @@ Without those settings, only the response-parser tests run and the live distance
 
 ## Area fare administration
 
-The `/admin/fares` page stores one canonical record per unordered pair of active Suez areas. An admin can set or edit an explicit price, or cancel the current price; revisions remain in the audit history. Pending customer proposals can be approved or rejected by an active admin. No pairs or prices are seeded, and these fares remain separate from `Area.areaReferencePriceEgp`.
+The `/admin/fares` page stores one canonical record per unordered pair of active Suez areas. An admin can set or edit an explicit price, or cancel the current price; revisions remain in the audit history. Pending customer proposals can be approved or rejected by an active admin. No pairs or prices are seeded. These pair fares remain separate from area reference prices and do not determine new order prices.
 
-New customer orders use active Suez area IDs, never browser-supplied names or prices. GPS coordinates may accompany a selected area; GPS without an area is rejected. The server resolves the approved price for the canonical unordered pair, stores that amount as an order snapshot, and refuses creation when no approved fare exists. These trip fares are separate from `Area.areaReferencePriceEgp`. Added order fields are nullable so legacy orders and their address snapshots remain intact.
+New customer orders use active Suez area IDs, never browser-supplied names or prices. GPS coordinates may accompany a selected area; GPS without an area is rejected. The server reads both area reference prices, uses the higher amount, stores it as an order snapshot, and refuses creation when either price is unavailable. Added order fields are nullable so legacy orders and their address snapshots remain intact.
 
 The admin order list polls for new orders and retains unprocessed `received` orders when the dashboard is closed. It displays customer contact details only to active admins. Google Maps location links are derived from saved GPS coordinates; a route link is shown only when both pickup and drop-off coordinates exist.
 
