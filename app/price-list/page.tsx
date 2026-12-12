@@ -28,7 +28,7 @@ async function PriceListContent({ searchParams }: PriceListPageProps) {
   const params = await searchParams;
   const searchParam = params.search;
   const search = (Array.isArray(searchParam) ? searchParam[0] ?? "" : searchParam ?? "").trim();
-  const { routes, totalRouteCount, matchingRouteCount } = await getPricingData(search);
+  const { routes, matchingRouteCount } = await getPricingData(search);
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-6" dir="rtl">
@@ -81,7 +81,7 @@ async function PriceListContent({ searchParams }: PriceListPageProps) {
               <div className="border-b border-slate-200 px-4 py-3 text-sm text-slate-600 sm:px-5">
                 {matchingRouteCount > 0
                   ? `عدد النتائج: ${matchingRouteCount.toLocaleString("ar-EG")}`
-                  : "لا توجد أسعار مطابقة لبحثك."}
+                  : "لا توجد نتائج مطابقة"}
                 {matchingRouteCount > routes.length && (
                   <span className="mr-2">
                     (يعرض أول {routes.length.toLocaleString("ar-EG")} نتيجة)
@@ -89,51 +89,103 @@ async function PriceListContent({ searchParams }: PriceListPageProps) {
                 )}
               </div>
               {routes.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[520px] text-right text-sm">
-                    <thead className="bg-teal-50 text-teal-950">
-                      <tr>
-                        <th scope="col" className="px-4 py-3 font-extrabold sm:px-5">من</th>
-                        <th scope="col" className="px-4 py-3 font-extrabold sm:px-5">إلى</th>
-                        <th scope="col" className="px-4 py-3 font-extrabold sm:px-5">السعر</th>
-                        <th scope="col" className="px-4 py-3 font-extrabold sm:px-5">التوفر</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {routes.map((route) => (
-                        <tr
-                          key={`${route.from}:${route.to}`}
-                          className="border-t border-slate-100"
-                        >
-                          <th scope="row" className="px-4 py-3 font-semibold text-slate-800 sm:px-5">
-                            {route.from}
-                          </th>
-                          <td className="px-4 py-3 text-slate-700 sm:px-5">{route.to}</td>
-                          <td className="px-4 py-3 font-extrabold text-teal-700 sm:px-5">
+                <>
+                  <div className="grid gap-3 p-3 sm:hidden">
+                    {routes.map((route) => (
+                      <article
+                        key={`${route.from}:${route.to}`}
+                        className="rounded-xl border border-slate-200 bg-white p-4"
+                      >
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <p className="text-xs font-semibold text-slate-500">من</p>
+                            <p className="mt-1 font-bold text-slate-900">{route.from}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold text-slate-500">إلى</p>
+                            <p className="mt-1 font-bold text-slate-900">{route.to}</p>
+                          </div>
+                        </div>
+                        <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                          <span className="font-extrabold text-teal-700">
                             {formatPrice(route.price)}
-                          </td>
-                          <td className="px-4 py-3 sm:px-5">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
-                                route.isActive
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-slate-100 text-slate-600"
-                              }`}
-                            >
-                              {route.isActive ? "متاح" : "غير متاح"}
-                            </span>
-                          </td>
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                              route.isActive
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {route.isActive ? "متاح" : "غير متاح"}
+                          </span>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="hidden overflow-x-auto sm:block">
+                    <table className="w-full min-w-[520px] text-right text-sm">
+                      <thead className="bg-teal-50 text-teal-950">
+                        <tr>
+                          <th scope="col" className="px-4 py-3 font-extrabold sm:px-5">من</th>
+                          <th scope="col" className="px-4 py-3 font-extrabold sm:px-5">إلى</th>
+                          <th scope="col" className="px-4 py-3 font-extrabold sm:px-5">السعر</th>
+                          <th scope="col" className="px-4 py-3 font-extrabold sm:px-5">التوفر</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {routes.map((route) => (
+                          <tr
+                            key={`${route.from}:${route.to}`}
+                            className="border-t border-slate-100"
+                          >
+                            <th scope="row" className="px-4 py-3 font-semibold text-slate-800 sm:px-5">
+                              {route.from}
+                            </th>
+                            <td className="px-4 py-3 text-slate-700 sm:px-5">{route.to}</td>
+                            <td className="px-4 py-3 font-extrabold text-teal-700 sm:px-5">
+                              {formatPrice(route.price)}
+                            </td>
+                            <td className="px-4 py-3 sm:px-5">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
+                                  route.isActive
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                {route.isActive ? "متاح" : "غير متاح"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </>
           ) : (
-            <p className="p-6 text-center text-sm text-slate-600">
-              اكتب اسم منطقة في خانة البحث لعرض الأسعار. يوجد {totalRouteCount.toLocaleString("ar-EG")} مسارًا مسعّرًا.
-            </p>
+            <div className="flex flex-col items-center p-8 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-700">
+                <svg
+                  aria-hidden="true"
+                  className="h-6 w-6"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <circle cx="11" cy="11" r="7" strokeWidth="2" />
+                  <path d="m16 16 4 4" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              </span>
+              <p className="mt-3 text-sm font-semibold text-slate-700">
+                اكتب اسم منطقة لعرض أسعار الرحلات المطابقة.
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                سنعرض حتى 50 نتيجة لتسهيل التصفح.
+              </p>
+            </div>
           )}
         </section>
       </div>

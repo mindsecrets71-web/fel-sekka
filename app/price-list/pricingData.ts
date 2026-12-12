@@ -10,9 +10,14 @@ export type PricingRoute = {
   isActive: boolean;
 };
 
-const MAX_SEARCH_RESULTS = 100;
+const MAX_SEARCH_RESULTS = 50;
 
 export async function getPricingData(search: string) {
+  const query = search.trim().toLocaleLowerCase("ar");
+  if (!query) {
+    return { routes: [], matchingRouteCount: 0 };
+  }
+
   const governorate = await prisma.governorate.findUnique({
     where: { nameAr: "السويس" },
     select: { id: true, isActive: true },
@@ -65,8 +70,8 @@ export async function getPricingData(search: string) {
     }
   }
 
-  const query = search.trim().toLocaleLowerCase("ar");
-  const allRoutes: PricingRoute[] = [];
+  const matchingRoutes: PricingRoute[] = [];
+  let matchingRouteCount = 0;
 
   for (const from of areas) {
     for (const to of areas) {
@@ -81,24 +86,23 @@ export async function getPricingData(search: string) {
       );
       if (price === null) continue;
 
-      allRoutes.push({
+      const route: PricingRoute = {
         from: from.nameAr,
         to: to.nameAr,
         price,
         isActive: from.isActive && to.isActive,
-      });
+      };
+      if (!`${route.from} ${route.to}`.toLocaleLowerCase("ar").includes(query)) continue;
+
+      matchingRouteCount += 1;
+      if (matchingRoutes.length < MAX_SEARCH_RESULTS) {
+        matchingRoutes.push(route);
+      }
     }
   }
 
-  const matchingRoutes = query
-    ? allRoutes.filter((route) =>
-        `${route.from} ${route.to}`.toLocaleLowerCase("ar").includes(query),
-      )
-    : [];
-
   return {
-    routes: matchingRoutes.slice(0, MAX_SEARCH_RESULTS),
-    totalRouteCount: allRoutes.length,
-    matchingRouteCount: matchingRoutes.length,
+    routes: matchingRoutes,
+    matchingRouteCount,
   };
 }

@@ -1,7 +1,9 @@
+const CACHE_NAME = "fel-sekka-pwa-v2";
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
-      .open("fel-sekka-pwa-v1")
+      .open(CACHE_NAME)
       .then((cache) =>
         cache.addAll([
           "/manifest.json",
@@ -23,7 +25,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("fel-sekka-pwa-") && key !== "fel-sekka-pwa-v1")
+            .filter((key) => key.startsWith("fel-sekka-pwa-") && key !== CACHE_NAME)
             .map((key) => caches.delete(key)),
         ),
       )
@@ -44,7 +46,7 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then(async (response) => {
           if (response.ok) {
-            const cache = await caches.open("fel-sekka-pwa-v1");
+            const cache = await caches.open(CACHE_NAME);
             await cache.put(request, response.clone());
           }
           return response;
@@ -75,7 +77,7 @@ self.addEventListener("fetch", (event) => {
         if (cached) return cached;
         return fetch(request).then(async (response) => {
           if (response.ok) {
-            const cache = await caches.open("fel-sekka-pwa-v1");
+            const cache = await caches.open(CACHE_NAME);
             await cache.put(request, response.clone());
           }
           return response;
