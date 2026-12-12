@@ -19,6 +19,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         sameSite: "none",
         secure: true,
         path: "/",
+        domain: process.env.NODE_ENV === "production" ? ".fel-sekka.vercel.app" : undefined,
       },
     },
   },
