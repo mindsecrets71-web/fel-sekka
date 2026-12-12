@@ -345,9 +345,7 @@ export default function CreateOrderPage() {
 
             if (!matchedArea) {
               throw new Error(
-                result.areaName
-                  ? `الموقع قريب من «${result.areaName}»، لكنها غير موجودة في قائمة المناطق. اختر منطقة يدويًا.`
-                  : "لم نتمكن من مطابقة الموقع مع منطقة متاحة. اختر منطقة يدويًا.",
+                "الموقع الحالي غير متوفر في القائمة، يرجى اختيار المنطقة يدوياً من القائمة",
               );
             }
 
@@ -446,10 +444,6 @@ export default function CreateOrderPage() {
     event.preventDefault();
     setFormError("");
 
-    if (locating !== null) {
-      setFormError("انتظر حتى يكتمل تحديد الموقع.");
-      return;
-    }
     if (formData.pickupAreaId === null || formData.dropoffAreaId === null) {
       setFormError("اختر منطقة الاستلام ومنطقة التسليم.");
       return;
@@ -463,6 +457,9 @@ export default function CreateOrderPage() {
       return;
     }
 
+    locationRequestId.current.pickup += 1;
+    locationRequestId.current.dropoff += 1;
+    setLocating(null);
     setIsSubmitting(true);
     try {
       const expectedFarePriceEgp = currentFareQuote.priceEgp;
@@ -818,7 +815,6 @@ export default function CreateOrderPage() {
             form="create-order-form"
             disabled={
               isSubmitting ||
-              locating !== null ||
               !hasBothAreas ||
               currentFareQuote?.status !== "available"
             }
