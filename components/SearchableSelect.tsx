@@ -21,6 +21,7 @@ type SearchableSelectProps = {
   placeholder: string;
   value: number | null;
   query: string;
+  forceOpen?: boolean;
   isOpen: boolean;
   options: SearchableSelectOption[];
   disabled?: boolean;
@@ -50,6 +51,7 @@ export default function SearchableSelect({
   placeholder,
   value,
   query,
+  forceOpen = false,
   isOpen,
   options,
   disabled = false,
@@ -66,12 +68,20 @@ export default function SearchableSelect({
   onClearGps,
 }: SearchableSelectProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const previousForceOpen = useRef(false);
 
   const filteredOptions = useMemo(() => {
     const search = normalize(query);
     if (!search) return options;
     return options.filter((option) => normalize(option.label).includes(search));
   }, [options, query]);
+
+  useEffect(() => {
+    if (forceOpen && !previousForceOpen.current) {
+      onOpenChange(true);
+    }
+    previousForceOpen.current = forceOpen;
+  }, [forceOpen, onOpenChange]);
 
   useEffect(() => {
     function closeOnOutsidePointer(event: PointerEvent) {
@@ -175,6 +185,12 @@ export default function SearchableSelect({
           />
         </button>
       </div>
+
+      {hasGpsSuggestion && value === null && (
+        <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800">
+          اقتراح GPS للبحث فقط؛ لم يتم اختيار المنطقة بعد. اختر نتيجة من القائمة.
+        </p>
+      )}
 
       {isOpen && !disabled && (
         <div

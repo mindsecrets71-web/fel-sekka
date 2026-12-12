@@ -420,22 +420,8 @@ export default function CreateOrderPage() {
               .filter((name): name is string => typeof name === "string")
               .map((name) => name.trim())
               .filter(Boolean);
-            const normalizedNames = new Set(placeNames.map(normalizeAreaName));
-            const exactArea = areas.find((area) =>
-              normalizedNames.has(normalizeAreaName(area.nameAr)),
-            );
-            const nearbyArea = exactArea ?? areas.find((area) =>
-              placeNames.some((placeName) => {
-                const normalizedPlace = normalizeAreaName(placeName);
-                const normalizedArea = normalizeAreaName(area.nameAr);
-                return (
-                  normalizedArea.includes(normalizedPlace) ||
-                  normalizedPlace.includes(normalizedArea)
-                );
-              }),
-            );
             const placeName = placeNames[0] ?? "موقعك الحالي";
-            const searchTerm = nearbyArea?.nameAr ?? placeName;
+            const searchTerm = placeName;
             const hasMatches =
               searchTerm.length > 0 &&
               areas.some((area) =>
@@ -475,8 +461,8 @@ export default function CreateOrderPage() {
               [kind]: {
                 kind: "success",
                 text: hasMatches
-                  ? `تم جلب موقعك التقريبي (${placeName}). يرجى اختيار منطقتك من القائمة لإكمال الطلب`
-                  : `تم جلب موقعك التقريبي (${placeName}). يرجى البحث يدوياً عن منطقتك`,
+                  ? `تم جلب موقعك (${placeName}). يرجى اختيار منطقتك من القائمة لإكمال الطلب`
+                  : `تم جلب موقعك (${placeName}). يرجى البحث يدوياً عن منطقتك`,
               },
             }));
           } catch (error) {
@@ -724,6 +710,7 @@ export default function CreateOrderPage() {
               placeholder={isLoadingAreas ? "جارٍ تحميل المناطق..." : "ابحث عن منطقة"}
               value={formData.pickupAreaId}
               query={areaSearches.pickup}
+              forceOpen={gpsSuggestion?.kind === "pickup"}
               isOpen={openAreaPicker === "pickup"}
               options={options}
               disabled={isLoadingAreas || areas.length === 0}
@@ -817,6 +804,7 @@ export default function CreateOrderPage() {
               placeholder={isLoadingAreas ? "جارٍ تحميل المناطق..." : "ابحث عن منطقة"}
               value={formData.dropoffAreaId}
               query={areaSearches.dropoff}
+              forceOpen={gpsSuggestion?.kind === "dropoff"}
               isOpen={openAreaPicker === "dropoff"}
               options={options}
               disabled={isLoadingAreas || areas.length === 0}
