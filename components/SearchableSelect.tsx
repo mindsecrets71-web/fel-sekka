@@ -28,13 +28,14 @@ type SearchableSelectProps = {
   isLocating?: boolean;
   locateDisabled?: boolean;
   locateDisabledHint?: string;
+  showLocateButton?: boolean;
   hasGpsSuggestion?: boolean;
   emptyMessage?: string;
   message?: { kind: "success" | "error"; text: string } | null;
   onChange: (value: number | null) => void;
   onQueryChange: (query: string, source: "input" | "selection") => void;
   onOpenChange: (isOpen: boolean) => void;
-  onLocate: () => void;
+  onLocate?: () => void;
   onClearGps?: () => void;
 };
 
@@ -58,6 +59,7 @@ export default function SearchableSelect({
   isLocating = false,
   locateDisabled = false,
   locateDisabledHint,
+  showLocateButton = true,
   hasGpsSuggestion = false,
   emptyMessage = "لا توجد منطقة مطابقة.",
   message = null,
@@ -163,25 +165,27 @@ export default function SearchableSelect({
             <X aria-hidden="true" className="h-4 w-4" />
           </button>
         )}
-        <button
-          type="button"
-          aria-label={`تحديد ${label} باستخدام GPS`}
-          disabled={
-            disabled || locateDisabled || isLocating || hasGpsSuggestion
-          }
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            onOpenChange(false);
-            onLocate();
-          }}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isLocating ? (
-            <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
-          ) : (
-            <LocateFixed aria-hidden="true" className="h-5 w-5" />
-          )}
-        </button>
+        {showLocateButton && (
+          <button
+            type="button"
+            aria-label={`تحديد ${label} باستخدام GPS`}
+            disabled={
+              disabled || locateDisabled || isLocating || hasGpsSuggestion
+            }
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onOpenChange(false);
+              onLocate?.();
+            }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isLocating ? (
+              <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+            ) : (
+              <LocateFixed aria-hidden="true" className="h-5 w-5" />
+            )}
+          </button>
+        )}
         <button
           type="button"
           aria-label={isOpen ? "إغلاق قائمة المناطق" : "فتح قائمة المناطق"}

@@ -16,8 +16,10 @@ import {
 } from "@/lib/order-copy";
 
 type Courier = { id: string; fullName: string; phone: string };
+type Merchant = { id: string; name: string; phone: string | null };
 type Status = { code: string; nameAr: string };
 type OrderFilter = "all" | "new" | "ongoing" | "delivered" | "cancelled";
+type OrderSourceFilter = "all" | "customers" | "merchants";
 type HistoryEntry = {
   createdAt: string;
   note: string | null;
@@ -48,6 +50,9 @@ type AdminOrder = {
   dropoffLat: number | null;
   dropoffLng: number | null;
   dropoffSource: string;
+  merchantId: string | null;
+  customerPhone: string | null;
+  merchant: Merchant | null;
   customer: { fullName: string | null; email: string; phone: string | null };
   status: Status;
   rating: OrderRating | null;
@@ -71,6 +76,15 @@ function isCourier(value: unknown): value is Courier {
     typeof value.id === "string" &&
     typeof value.fullName === "string" &&
     typeof value.phone === "string"
+  );
+}
+
+function isMerchant(value: unknown): value is Merchant {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    (value.phone === null || typeof value.phone === "string")
   );
 }
 
@@ -196,6 +210,7 @@ function isAdminOrder(value: unknown): value is AdminOrder {
     typeof value.customer.email === "string" &&
     nullableString(value.customer.phone);
   const courierValid = value.courier === null || isCourier(value.courier);
+  const merchantValid = value.merchant === null || isMerchant(value.merchant);
   const historyValid =
     Array.isArray(value.history) &&
     value.history.every(
@@ -225,6 +240,9 @@ function isAdminOrder(value: unknown): value is AdminOrder {
     nullableNumber(value.dropoffLat) &&
     nullableNumber(value.dropoffLng) &&
     typeof value.dropoffSource === "string" &&
+    nullableString(value.merchantId) &&
+    nullableString(value.customerPhone) &&
+    merchantValid &&
     customerValid &&
     isStatus(value.status) &&
     (value.rating === null || isOrderRating(value.rating)) &&
@@ -337,6 +355,7 @@ export default function AdminOrderManager() {
   const [ratingReplyDrafts, setRatingReplyDrafts] = useState<Record<string, string>>({});
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderFilter>("all");
+  const [sourceFilter, setSourceFilter] = useState<OrderSourceFilter>("all");
   const [isLoading, setIsLoading] = useState(true);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [busyRatingOrderId, setBusyRatingOrderId] = useState<string | null>(null);
@@ -352,10 +371,14 @@ export default function AdminOrderManager() {
   const deletedOrderIds = useRef(new Set<string>());
 
   const fetchAdminData = useCallback(async (signal?: AbortSignal) => {
-    const response = await fetch("/api/admin/orders", { cache: "no-store", signal });
+    const query = sourceFilter === "all" ? "" : `?source=${sourceFilter}`;
+    const response = await fetch(`/api/admin/orders${query}`, {
+      cache: "no-store",
+      signal,
+    });
     if (!response.ok) throw new Error(await readError(response, "تعذر تحميل الطلبات."));
     return parseAdminOrderData(await response.json());
-  }, []);
+  }, [sourceFilter]);
 
   const applyAdminData = useCallback((payload: AdminOrderData) => {
     setOrders(payload.orders.filter((order) => !deletedOrderIds.current.has(order.id)));
@@ -583,10 +606,21 @@ export default function AdminOrderManager() {
   const filteredOrders = orders.filter((order) => {
     const matchesSearch =
       normalizedSearch === "" ||
-      [order.orderNumber, order.customer.fullName ?? "", order.customer.phone ?? ""]
+      [
+        order.orderNumber,
+        order.customer.fullName ?? "",
+        order.customer.phone ?? "",
+        order.customerPhone ?? "",
+        order.merchant?.name ?? "",
+        order.merchant?.phone ?? "",
+      ]
         .join(" ")
         .toLocaleLowerCase("ar-EG")
         .includes(normalizedSearch);
+    const matchesSource =
+      sourceFilter === "all" ||
+      (sourceFilter === "merchants" && order.merchantId !== null) ||
+      (sourceFilter === "customers" && order.merchantId === null);
     const matchesFilter =
       statusFilter === "all" ||
       (statusFilter === "new" && order.status.code === "received") ||
@@ -594,7 +628,7 @@ export default function AdminOrderManager() {
       (statusFilter === "cancelled" && order.status.code === "cancelled") ||
       (statusFilter === "ongoing" &&
         !["received", "delivered", "cancelled"].includes(order.status.code));
-    return matchesSearch && matchesFilter;
+    return matchesSearch && matchesSource && matchesFilter;
   });
 
   function openOrder(orderId: string) {
@@ -680,11 +714,21 @@ export default function AdminOrderManager() {
                     className="w-full rounded-xl border border-orange-200 bg-white p-4 text-right transition hover:border-orange-400"
                   >
                     <span className="block font-extrabold text-slate-900">
-                      طلب جديد · {order.customer.fullName || "اسم غير مسجل"}
+                      {order.merchant
+                        ? `طلب محل · ${order.merchant.name}`
+                        : `طلب جديد · ${order.customer.fullName || "اسم غير مسجل"}`}
                     </span>
                     <span className="mt-1 block text-sm text-slate-700">
-                      الهاتف: {order.customer.phone || "لا يوجد رقم هاتف مسجل"}
+                      الهاتف:{" "}
+                      {order.merchant?.phone ||
+                        order.customer.phone ||
+                        "لا يوجد رقم هاتف مسجل"}
                     </span>
+                    {order.merchant && order.customerPhone && (
+                      <span className="mt-1 block text-sm text-slate-700">
+                        رقم العميل: {order.customerPhone}
+                      </span>
+                    )}
                     <span className="mt-3 inline-flex min-h-10 items-center font-bold text-teal-800 underline">
                       فتح تفاصيل الطلب
                     </span>
@@ -698,12 +742,36 @@ export default function AdminOrderManager() {
         {/* Search & Filter */}
         {isLoading ? (
           <p className="mt-5 rounded-xl bg-white p-6 text-center text-slate-600">جارٍ تحميل الطلبات...</p>
-        ) : orders.length === 0 ? (
-          <p className="mt-5 rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-600">
-            لا توجد طلبات مسجلة.
-          </p>
         ) : (
           <section className="mt-5">
+            <div
+              role="group"
+              aria-label="تصفية الطلبات حسب المصدر"
+              className="mb-4 flex flex-wrap gap-2"
+            >
+              {[
+                { value: "all", label: "الكل" },
+                { value: "customers", label: "طلبات العملاء" },
+                { value: "merchants", label: "طلبات المحلات" },
+              ].map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  aria-pressed={sourceFilter === tab.value}
+                  onClick={() => {
+                    if (sourceFilter !== tab.value) setIsLoading(true);
+                    setSourceFilter(tab.value as OrderSourceFilter);
+                  }}
+                  className={`min-h-10 rounded-xl px-4 text-sm font-bold transition ${
+                    sourceFilter === tab.value
+                      ? "bg-teal-700 text-white shadow-sm"
+                      : "border border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:text-teal-800"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
             <div className="mb-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
               <label className="text-sm font-bold text-slate-800">
                 البحث برقم الطلب أو اسم العميل أو الهاتف
@@ -730,7 +798,11 @@ export default function AdminOrderManager() {
                 </select>
               </label>
             </div>
-            {filteredOrders.length === 0 ? (
+            {orders.length === 0 ? (
+              <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-600">
+                لا توجد طلبات ضمن المصدر المحدد.
+              </p>
+            ) : filteredOrders.length === 0 ? (
               <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-600">
                 لا توجد طلبات تطابق البحث أو التصفية المحددة.
               </p>
@@ -768,6 +840,15 @@ export default function AdminOrderManager() {
                           <h2 className="text-lg font-extrabold text-slate-900">
                             الطلب <span dir="ltr">{order.orderNumber}</span>
                           </h2>
+                          <span
+                            className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
+                              order.merchant
+                                ? "bg-sky-100 text-sky-800"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {order.merchant ? "محل" : "عميل مباشر"}
+                          </span>
                           <p className="mt-1 text-sm text-slate-500">
                             {formatDate(order.createdAt)}
                           </p>
@@ -830,6 +911,41 @@ export default function AdminOrderManager() {
                                 {order.customer.phone || "غير مسجل"}
                               </p>
                             </div>
+                            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                              <h4 className="text-xs font-bold text-slate-500">المصدر</h4>
+                              <p className="mt-1 font-extrabold text-slate-900">
+                                {order.merchant
+                                  ? `طلب محل · ${order.merchant.name}`
+                                  : "عميل مباشر"}
+                              </p>
+                            </div>
+                            {order.merchant && (
+                              <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 sm:col-span-2">
+                                <h4 className="text-xs font-bold text-sky-800">
+                                  بيانات المحل
+                                </h4>
+                                <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                                  <p className="text-sm text-slate-700">
+                                    اسم المحل:{" "}
+                                    <strong className="text-slate-900">
+                                      {order.merchant.name}
+                                    </strong>
+                                  </p>
+                                  <p className="text-sm text-slate-700">
+                                    رقم المحل:{" "}
+                                    <strong className="text-slate-900" dir="ltr">
+                                      {order.merchant.phone || "غير مسجل"}
+                                    </strong>
+                                  </p>
+                                  <p className="text-sm text-slate-700">
+                                    رقم العميل الذي أدخله المحل:{" "}
+                                    <strong className="text-slate-900" dir="ltr">
+                                      {order.customerPhone || "غير مسجل"}
+                                    </strong>
+                                  </p>
+                                </div>
+                              </div>
+                            )}
                             <LocationDetails
                               title="📍 مكان الاستلام"
                               areaName={order.pickupAreaName}

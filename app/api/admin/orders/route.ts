@@ -2,7 +2,7 @@ import { connection, NextResponse } from "next/server";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 
-export async function GET() {
+export async function GET(request: Request) {
   await connection();
 
   try {
@@ -11,7 +11,18 @@ export async function GET() {
       return NextResponse.json({ error: "ليس لديك صلاحية إدارة الطلبات." }, { status: 403 });
     }
 
+    const source = new URL(request.url).searchParams.get("source");
+    if (source !== null && source !== "merchants" && source !== "customers") {
+      return NextResponse.json({ error: "مصدر الطلبات المحدد غير صالح." }, { status: 400 });
+    }
+
     const orders = await prisma.order.findMany({
+      where:
+        source === "merchants"
+          ? { merchantId: { not: null } }
+          : source === "customers"
+            ? { merchantId: null }
+            : undefined,
       select: {
         id: true,
         orderNumber: true,
@@ -29,6 +40,9 @@ export async function GET() {
         dropoffLat: true,
         dropoffLng: true,
         dropoffSource: true,
+        merchantId: true,
+        customerPhone: true,
+        merchant: { select: { id: true, name: true, phone: true } },
         customer: { select: { fullName: true, email: true, phone: true } },
         status: { select: { code: true, nameAr: true } },
         rating: {

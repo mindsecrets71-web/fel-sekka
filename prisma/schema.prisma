@@ -95,6 +95,7 @@ model Area {
   faresAsUpperArea       AreaFare[]  @relation("FareUpperArea")
   pickupOrders           Order[]     @relation("OrderPickupArea")
   dropoffOrders          Order[]     @relation("OrderDropoffArea")
+  merchants              Merchant[]
 
   @@unique([governorateId, nameAr])
 }
@@ -163,6 +164,21 @@ model Courier {
   ratings Rating[]
 }
 
+model Merchant {
+  id           String   @id @default(uuid())
+  name         String
+  phone        String?
+  token        String   @unique
+  pickupAreaId Int
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  pickupArea Area    @relation(fields: [pickupAreaId], references: [id], onDelete: Restrict)
+  orders     Order[]
+
+  @@index([pickupAreaId])
+}
+
 // ===== حالات الطلب =====
 model OrderStatus {
   id        Int     @id @default(autoincrement())
@@ -177,12 +193,14 @@ model OrderStatus {
 
 // ===== الطلبات =====
 model Order {
-  id          String  @id @default(uuid())
-  orderNumber String  @unique
-  customerId  String
-  courierId   String?
-  statusId    Int
-  details     String?
+  id            String  @id @default(uuid())
+  orderNumber   String  @unique
+  customerId    String
+  merchantId    String?
+  customerPhone String?
+  courierId     String?
+  statusId      Int
+  details       String?
 
   pickupGovernorateName String
   pickupAreaId          Int?
@@ -207,6 +225,7 @@ model Order {
   updatedAt      DateTime @updatedAt
 
   customer    Customer    @relation(fields: [customerId], references: [id])
+  merchant    Merchant?   @relation(fields: [merchantId], references: [id], onDelete: SetNull)
   courier     Courier?    @relation(fields: [courierId], references: [id])
   status      OrderStatus @relation(fields: [statusId], references: [id])
   pickupArea  Area?       @relation("OrderPickupArea", fields: [pickupAreaId], references: [id], onDelete: SetNull)
@@ -217,7 +236,9 @@ model Order {
   notificationEvents OrderNotificationEvent[]
 
   @@unique([customerId, idempotencyKey])
+  @@unique([merchantId, idempotencyKey])
   @@index([customerId])
+  @@index([merchantId])
   @@index([pickupAreaId])
   @@index([dropoffAreaId])
   @@index([statusId])
@@ -305,8 +326,8 @@ model OrderStatusHistory {
 
 // ===== التقييمات =====
 model Rating {
-  id               String   @id @default(uuid())
-  orderId          String   @unique
+  id               String    @id @default(uuid())
+  orderId          String    @unique
   customerId       String
   courierId        String?
   stars            Int?
@@ -314,7 +335,7 @@ model Rating {
   adminReply       String?
   repliedByAdminId String?
   repliedAt        DateTime?
-  createdAt        DateTime @default(now())
+  createdAt        DateTime  @default(now())
 
   order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   customer       Customer @relation(fields: [customerId], references: [id])
