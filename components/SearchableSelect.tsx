@@ -72,6 +72,8 @@ export default function SearchableSelect({
   const containerRef = useRef<HTMLDivElement>(null);
   const previousForceOpen = useRef(false);
   const awaitingAreaSelection = hasGpsSuggestion && value === null;
+  const showClearButton =
+    value !== null || query.trim().length > 0 || hasGpsSuggestion;
 
   const filteredOptions = useMemo(() => {
     if (awaitingAreaSelection) return options;
@@ -101,6 +103,13 @@ export default function SearchableSelect({
   function selectOption(option: SearchableSelectOption) {
     onChange(option.value);
     onQueryChange(option.label, "selection");
+    onOpenChange(false);
+  }
+
+  function clearSelection() {
+    if (hasGpsSuggestion) onClearGps?.();
+    onChange(null);
+    onQueryChange("", "input");
     onOpenChange(false);
   }
 
@@ -153,14 +162,14 @@ export default function SearchableSelect({
             className="h-4 w-4 shrink-0 text-emerald-600"
           />
         )}
-        {hasGpsSuggestion && (
+        {showClearButton && (
           <button
             type="button"
-            aria-label={`مسح اقتراح GPS لـ ${label}`}
+            aria-label={`مسح ${label}`}
             disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onClearGps?.()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={clearSelection}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 transition hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <X aria-hidden="true" className="h-4 w-4" />
           </button>
