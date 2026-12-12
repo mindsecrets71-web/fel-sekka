@@ -3,14 +3,26 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  canCancelCustomerOrder,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardCheck,
+  Clock3,
+  MapPin,
+  PackageCheck,
+  Phone,
+  Star,
+  Truck,
+  X,
+} from "lucide-react";
+import {
   canSubmitOrderRating,
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
   getCustomerOrderStatusLabel,
 } from "@/lib/order-workflow";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 type OrderStatus = { code: string; nameAr: string };
 type OrderHistoryEntry = {
@@ -36,6 +48,13 @@ type TrackedOrder = {
   courier: { fullName: string; phone: string } | null;
   rating: { stars: number | null; comment: string | null; createdAt: string } | null;
 };
+
+const CUSTOMER_STEP_ICONS = [
+  ClipboardCheck,
+  Truck,
+  PackageCheck,
+  CheckCircle2,
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -115,43 +134,134 @@ function formatCustomerOrderNumber(orderNumber: string) {
   return orderNumber.replace(/^ORD-/i, "");
 }
 
+function getStatusBadgeClass(statusCode: string) {
+  if (statusCode === "cancelled") return "bg-red-100 text-red-700";
+  if (statusCode === "delivered") return "bg-emerald-100 text-emerald-700";
+  if (statusCode === "received") return "bg-teal-100 text-teal-800";
+  return "bg-amber-100 text-amber-800";
+}
+
 function getCustomerStatusMessage(statusCode: string) {
   switch (statusCode) {
     case "received":
-      return {
-        text: "✅ تم استلام طلبك بنجاح. مندوبنا هيتصل بيك خلال دقائق لتأكيد الطلب.",
-        className: "bg-blue-50 text-blue-800",
-      };
+      return "تم استلام طلبك بنجاح، وسيتواصل معك المندوب لتأكيد التفاصيل.";
     case "picking_up":
     case "waiting_courier":
     case "courier_assigned":
     case "reviewing":
-      return {
-        text: "🚴 المندوب في الطريق إليك لاستلام الطلب.",
-        className: "bg-amber-50 text-amber-800",
-      };
+      return "جارٍ تجهيز استلام طلبك.";
     case "picked_up":
     case "in_transit":
     case "delivering":
-      return {
-        text: "📦 المندوب استلم الشحنة وفي الطريق للتسليم.",
-        className: "bg-indigo-50 text-indigo-800",
-      };
+      return "تم استلام الشحنة، وهي في طريقها إلى وجهتها.";
     case "delivered":
-      return {
-        text: "🎉 تم توصيل طلبك بنجاح، شكراً لاستخدامك فالسكة.",
-        className: "bg-emerald-50 font-bold text-emerald-800",
-      };
+      return "تم توصيل طلبك بنجاح، شكرًا لاستخدامك فالسكة.";
     default:
       return null;
   }
+}
+
+function OrderRoute({ order, compact = false }: { order: TrackedOrder; compact?: boolean }) {
+  const pointClass = compact ? "p-3" : "p-4";
+  const titleClass = compact ? "text-sm" : "text-base";
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className={`flex min-w-0 items-start gap-3 rounded-xl bg-teal-50 ${pointClass}`}>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-teal-700 shadow-sm">
+          <MapPin aria-hidden="true" className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-teal-800">منطقة الاستلام</p>
+          <p className={`mt-1 truncate font-extrabold text-gray-900 ${titleClass}`}>
+            {order.pickupAreaName || "موقع محدد عبر GPS"}
+          </p>
+          <p className="mt-0.5 truncate text-xs text-gray-500">
+            {order.pickupAddress || order.pickupGovernorateName}
+          </p>
+        </div>
+      </div>
+
+      <div className={`flex min-w-0 items-start gap-3 rounded-xl bg-orange-50 ${pointClass}`}>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-orange-600 shadow-sm">
+          <MapPin aria-hidden="true" className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-orange-800">منطقة التسليم</p>
+          <p className={`mt-1 truncate font-extrabold text-gray-900 ${titleClass}`}>
+            {order.dropoffAreaName || "موقع محدد عبر GPS"}
+          </p>
+          <p className="mt-0.5 truncate text-xs text-gray-500">
+            {order.dropoffAddress || order.dropoffGovernorateName}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OrderTimeline({ activeStageIndex }: { activeStageIndex: number }) {
+  const progress =
+    activeStageIndex < 0
+      ? 0
+      : (activeStageIndex / (CUSTOMER_ORDER_STATUS_STEPS.length - 1)) * 100;
+
+  return (
+    <div className="px-1 pb-1 pt-3">
+      <div className="relative">
+        <div className="absolute left-[12.5%] right-[12.5%] top-4 h-1 rounded-full bg-gray-100">
+          <motion.div
+            className="absolute right-0 top-0 h-full rounded-full bg-teal-500"
+            initial={false}
+            animate={{ width: `${progress}%` }}
+            transition={{ duration: 0.45, ease: "easeOut" }}
+          />
+        </div>
+        <ol className="relative flex">
+          {CUSTOMER_ORDER_STATUS_STEPS.map((step, index) => {
+            const StepIcon = CUSTOMER_STEP_ICONS[index] ?? CheckCircle2;
+            const isCurrent = index === activeStageIndex;
+            const isComplete = index < activeStageIndex;
+
+            return (
+              <li key={step.code} className="flex min-w-0 flex-1 flex-col items-center text-center">
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition-colors ${
+                    isCurrent
+                      ? "border-teal-600 bg-teal-600 text-white shadow-md shadow-teal-600/20"
+                      : isComplete
+                        ? "border-teal-500 bg-teal-500 text-white"
+                        : "border-gray-200 bg-white text-gray-400"
+                  }`}
+                >
+                  <StepIcon aria-hidden="true" className="h-4 w-4" />
+                </span>
+                <span
+                  className={`mt-2 max-w-20 text-[10px] leading-4 sm:max-w-none sm:text-xs ${
+                    isCurrent || isComplete
+                      ? "font-extrabold text-teal-800"
+                      : "font-medium text-gray-400"
+                  }`}
+                >
+                  {step.label}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </div>
+  );
 }
 
 export default function TrackOrderPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center bg-[#effbfa] p-6 text-teal-900" dir="rtl">
+        <main
+          className="flex min-h-screen items-center justify-center bg-gray-50 p-6 text-teal-900"
+          dir="rtl"
+        >
           جارٍ تحميل متابعة الطلبات...
         </main>
       }
@@ -168,6 +278,7 @@ function TrackOrderContent() {
   const [orders, setOrders] = useState<TrackedOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [expandedHistoryOrderNumber, setExpandedHistoryOrderNumber] = useState<string | null>(null);
   const [selectedStars, setSelectedStars] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
   const [ratingError, setRatingError] = useState("");
@@ -225,44 +336,66 @@ function TrackOrderContent() {
   }, [fetchOrders, status]);
 
   const requestedOrderNumber = searchParams.get("orderNumber") ?? "";
-  const selectedOrderNumber = requestedOrderNumber || orders[0]?.orderNumber || "";
+  const historyOrders = orders.filter(
+    (order) => order.status.code === "delivered" || order.status.code === "cancelled",
+  );
+  const activeOrders = orders.filter(
+    (order) => order.status.code !== "delivered" && order.status.code !== "cancelled",
+  );
+  const requestedActiveOrder = activeOrders.find(
+    (order) => order.orderNumber === requestedOrderNumber,
+  );
+  const activeOrder = requestedActiveOrder ?? activeOrders[0] ?? null;
+  const requestedHistoryOrder = historyOrders.find(
+    (order) => order.orderNumber === requestedOrderNumber,
+  );
+  const expandedOrderNumber =
+    expandedHistoryOrderNumber ?? requestedHistoryOrder?.orderNumber ?? null;
+  const expandedHistoryOrder =
+    historyOrders.find((order) => order.orderNumber === expandedOrderNumber) ?? null;
   const createdOrderNumber =
     searchParams.get("created") === "1" ? requestedOrderNumber : "";
-
-  const selectedOrder = orders.find((order) => order.orderNumber === selectedOrderNumber) ?? null;
-  const selectedStageIndex = selectedOrder
-    ? getCustomerOrderStageIndex(selectedOrder.status.code)
-    : -1;
-  const selectedStatusLabel = selectedOrder
-    ? getCustomerOrderStatusLabel(selectedOrder.status.code) ?? selectedOrder.status.nameAr
-    : "";
-  const statusMessage = selectedOrder
-    ? getCustomerStatusMessage(selectedOrder.status.code)
-    : null;
   const showCreatedMessage =
-    createdOrderNumber !== "" &&
-    selectedOrder?.orderNumber === createdOrderNumber;
+    createdOrderNumber !== "" && activeOrder?.orderNumber === createdOrderNumber;
+  const activeStageIndex = activeOrder
+    ? getCustomerOrderStageIndex(activeOrder.status.code)
+    : -1;
+  const activeStatusLabel = activeOrder
+    ? getCustomerOrderStatusLabel(activeOrder.status.code) ?? activeOrder.status.nameAr
+    : "";
+  const activeStatusMessage = activeOrder
+    ? getCustomerStatusMessage(activeOrder.status.code)
+    : null;
 
-  function selectOrder(orderNumber: string) {
-    setIsCancelDialogOpen(false);
-    setCancelError("");
+  function toggleHistoryOrder(orderNumber: string) {
+    const isCurrentlyExpanded = expandedHistoryOrder?.orderNumber === orderNumber;
     setRatingError("");
     setRatingMessage("");
     setSelectedStars(0);
     setRatingComment("");
-    router.push(`/track-order?orderNumber=${encodeURIComponent(orderNumber)}`, { scroll: false });
+
+    if (isCurrentlyExpanded) {
+      setExpandedHistoryOrderNumber(null);
+      router.replace("/track-order", { scroll: false });
+      return;
+    }
+
+    setExpandedHistoryOrderNumber(orderNumber);
+    router.push(`/track-order?orderNumber=${encodeURIComponent(orderNumber)}`, {
+      scroll: false,
+    });
   }
 
-  async function cancelSelectedOrder() {
+  async function cancelActiveOrder() {
     setCancelError("");
-    if (!selectedOrder || !canCancelCustomerOrder(selectedOrder.status.code)) {
+    if (!activeOrder || activeOrder.status.code !== "received") {
       setCancelError("لا يمكن إلغاء الطلب بعد بدء تنفيذه.");
       return;
     }
 
     setIsCancellingOrder(true);
     try {
-      const response = await fetch(`/api/orders/${encodeURIComponent(selectedOrder.id)}`, {
+      const response = await fetch(`/api/orders/${encodeURIComponent(activeOrder.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "cancelled" }),
@@ -272,17 +405,14 @@ function TrackOrderContent() {
       }
 
       const result: unknown = await response.json().catch(() => null);
-      if (!isRecord(result)) {
-        throw new Error("تعذر قراءة حالة الطلب بعد الإلغاء.");
-      }
-      const cancelledStatus = result.status;
-      if (!isStatus(cancelledStatus)) {
+      if (!isRecord(result) || !isStatus(result.status)) {
         throw new Error("تعذر قراءة حالة الطلب بعد الإلغاء.");
       }
 
+      const cancelledStatus = result.status;
       setOrders((currentOrders) =>
         currentOrders.map((order) =>
-          order.id === selectedOrder.id ? { ...order, status: cancelledStatus } : order,
+          order.id === activeOrder.id ? { ...order, status: cancelledStatus } : order,
         ),
       );
       setIsCancelDialogOpen(false);
@@ -293,14 +423,11 @@ function TrackOrderContent() {
     }
   }
 
-  async function submitRating(event: FormEvent<HTMLFormElement>) {
+  async function submitRating(event: FormEvent<HTMLFormElement>, order: TrackedOrder) {
     event.preventDefault();
     setRatingError("");
     setRatingMessage("");
-    if (
-      !selectedOrder ||
-      !canSubmitOrderRating(selectedOrder.status.code, selectedOrder.rating !== null)
-    ) {
+    if (!canSubmitOrderRating(order.status.code, order.rating !== null)) {
       setRatingError("يمكنك تقييم الطلب بعد توصيله فقط.");
       return;
     }
@@ -315,7 +442,7 @@ function TrackOrderContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          orderId: selectedOrder.id,
+          orderId: order.id,
           stars: selectedStars,
           comment: ratingComment.trim(),
         }),
@@ -327,7 +454,9 @@ function TrackOrderContent() {
       try {
         setOrders(await fetchOrders());
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "تعذر تحديث حالة التقييم.");
+        setLoadError(
+          error instanceof Error ? error.message : "تعذر تحديث حالة التقييم.",
+        );
       }
     } catch (error) {
       setRatingError(error instanceof Error ? error.message : "تعذر حفظ التقييم.");
@@ -338,290 +467,458 @@ function TrackOrderContent() {
 
   if (status === "loading" || status === "unauthenticated") {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#effbfa] p-6 text-teal-900" dir="rtl">
+      <main
+        className="flex min-h-screen items-center justify-center bg-gray-50 p-6 text-teal-900"
+        dir="rtl"
+      >
         جارٍ التحقق من تسجيل الدخول...
       </main>
     );
   }
 
-  // حساب نسبة التقدم
-  const progressPercentage = selectedOrder
-    ? Math.max(0, Math.min(100, ((selectedStageIndex + 1) / CUSTOMER_ORDER_STATUS_STEPS.length) * 100))
-    : 0;
-
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-6 text-slate-800 sm:px-6" dir="rtl">
+    <main className="min-h-screen bg-gray-50 px-4 py-8 text-gray-900 sm:px-6 sm:py-10" dir="rtl">
       <div className="mx-auto max-w-4xl">
-        
-        {/* الهيدر */}
-        <header className="text-center mb-6">
-          <h1 className="text-2xl font-extrabold text-teal-900">متابعة طلباتك</h1>
-          <p className="text-sm text-gray-500 mt-1">تابع حالة طلبك لحظة بلحظة</p>
-        </header>
-
-        {showCreatedMessage && (
-          <div className="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-center">
-            <p className="font-bold text-emerald-800">تم إرسال طلبك بنجاح</p>
-            <p className="text-sm text-emerald-700 mt-1">
-              رقم الطلب:{" "}
-              <strong dir="ltr">
-                {formatCustomerOrderNumber(selectedOrder.orderNumber)}
-              </strong>
+        <motion.header
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-7 flex flex-wrap items-end justify-between gap-4"
+        >
+          <div>
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800">
+              <Clock3 aria-hidden="true" className="h-4 w-4" />
+              متابعة لحظية
+            </div>
+            <h1 className="text-3xl font-black tracking-tight text-gray-950 sm:text-4xl">
+              طلباتك
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-gray-500">
+              تابع طلبك النشط وراجع سجل طلباتك السابقة.
             </p>
           </div>
-        )}
+          <Link
+            href="/create-order"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-orange-600"
+          >
+            + طلب جديد
+          </Link>
+        </motion.header>
+
+        <AnimatePresence initial={false}>
+          {showCreatedMessage && activeOrder && (
+            <motion.div
+              key="created-message"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              role="status"
+              className="mb-5 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-emerald-800"
+            >
+              <p className="font-extrabold">تم إرسال طلبك بنجاح</p>
+              <p className="mt-1 text-sm">
+                رقم الطلب:{" "}
+                <strong dir="ltr">{formatCustomerOrderNumber(activeOrder.orderNumber)}</strong>
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {loadError && (
-          <div className="mb-5 rounded-xl bg-red-50 border border-red-200 p-4 text-center text-red-800 text-sm">
+          <p
+            role="alert"
+            className="mb-5 rounded-2xl border border-red-100 bg-red-50 p-4 text-sm font-semibold text-red-800"
+          >
             {loadError}
-          </div>
+          </p>
         )}
 
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
-          
-          {/* قائمة الطلبات */}
-          <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-extrabold text-gray-800">طلباتي</h2>
+        <section aria-labelledby="active-order-heading">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 id="active-order-heading" className="text-lg font-black text-gray-900">
+              الطلب النشط
+            </h2>
+          </div>
+
+          {isLoading ? (
+            <div className="animate-pulse rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+              <div className="h-5 w-36 rounded bg-gray-100" />
+              <div className="mt-6 h-16 rounded-xl bg-gray-100" />
+              <div className="mt-6 h-28 rounded-xl bg-gray-100" />
+            </div>
+          ) : activeOrder ? (
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.article
+                key={activeOrder.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"
+              >
+                <div className="bg-gradient-to-l from-teal-900 to-teal-700 p-5 text-white sm:p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-bold text-teal-100">رقم الطلب</p>
+                      <h3 className="mt-1 text-2xl font-black tracking-wide" dir="ltr">
+                        {formatCustomerOrderNumber(activeOrder.orderNumber)}
+                      </h3>
+                      <p className="mt-2 text-xs text-teal-100">{formatDate(activeOrder.createdAt)}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <PackageCheck aria-hidden="true" className="h-6 w-6 text-teal-100" />
+                      <span
+                        className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${getStatusBadgeClass(
+                          activeOrder.status.code,
+                        )}`}
+                      >
+                        {activeStatusLabel}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-6 p-4 sm:p-6">
+                  <OrderTimeline activeStageIndex={activeStageIndex} />
+                  <OrderRoute order={activeOrder} />
+
+                  {activeStatusMessage && (
+                    <p
+                      role="status"
+                      className="rounded-xl bg-teal-50 px-4 py-3 text-sm font-semibold leading-6 text-teal-800"
+                    >
+                      {activeStatusMessage}
+                    </p>
+                  )}
+
+                  {(activeOrder.courier || activeOrder.details) && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {activeOrder.courier && (
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-gray-500">المندوب</p>
+                            <p className="mt-1 truncate text-sm font-extrabold text-gray-900">
+                              {activeOrder.courier.fullName}
+                            </p>
+                          </div>
+                          {activeOrder.courier.phone && (
+                            <a
+                              href={`tel:${activeOrder.courier.phone}`}
+                              aria-label={`اتصل بالمندوب ${activeOrder.courier.fullName}`}
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 transition hover:bg-teal-100"
+                            >
+                              <Phone aria-hidden="true" className="h-4 w-4" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                      {activeOrder.details && (
+                        <div className="rounded-xl border border-gray-100 p-3">
+                          <p className="text-xs font-bold text-gray-500">تفاصيل الطلب</p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-gray-800">
+                            {activeOrder.details}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {activeOrder.status.code === "received" && (
+                    <div className="flex justify-start border-t border-gray-100 pt-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCancelError("");
+                          setIsCancelDialogOpen(true);
+                        }}
+                        disabled={isCancellingOrder}
+                        className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <X aria-hidden="true" className="h-4 w-4" />
+                        إلغاء الطلب
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </motion.article>
+            </AnimatePresence>
+          ) : (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="rounded-2xl border border-gray-100 bg-white px-5 py-9 text-center shadow-sm sm:py-11"
+            >
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+                <PackageCheck aria-hidden="true" className="h-7 w-7" />
+              </span>
+              <h3 className="mt-4 text-lg font-extrabold text-gray-900">
+                لا يوجد طلبات نشطة حالياً
+              </h3>
+              <p className="mt-1 text-sm text-gray-500">
+                أنشئ طلبًا جديدًا وسنعرض تحديثاته هنا.
+              </p>
               <Link
                 href="/create-order"
-                className="text-xs font-bold bg-orange-500 text-white px-3 py-1.5 rounded-lg hover:bg-orange-600 transition"
+                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-5 text-sm font-extrabold text-white transition hover:bg-orange-600"
               >
-                + طلب جديد
+                إنشاء طلب جديد
               </Link>
-            </div>
+            </motion.div>
+          )}
+        </section>
 
+        <section aria-labelledby="history-heading" className="mt-8">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 id="history-heading" className="text-lg font-black text-gray-900">
+                سجل الطلبات
+              </h2>
+              <p className="mt-1 text-xs text-gray-500">طلبات مكتملة أو ملغاة</p>
+            </div>
+            {!isLoading && (
+              <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-600">
+                {historyOrders.length}
+              </span>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
             {isLoading ? (
-              <p className="text-center text-sm text-gray-500 py-6">جارٍ التحميل...</p>
-            ) : orders.length === 0 ? (
-              <div className="text-center py-6">
-                <p className="text-sm text-gray-500">لا توجد طلبات سابقة</p>
-                <Link href="/create-order" className="mt-3 inline-block text-teal-600 font-bold text-sm">إنشاء طلب جديد</Link>
+              <div className="animate-pulse space-y-3 p-4">
+                <div className="h-16 rounded-xl bg-gray-100" />
+                <div className="h-16 rounded-xl bg-gray-100" />
               </div>
+            ) : historyOrders.length === 0 ? (
+              <p className="px-4 py-6 text-center text-sm text-gray-500">
+                لا توجد طلبات سابقة في السجل.
+              </p>
             ) : (
-              <ul className="space-y-2">
-                {orders.map((order) => (
-                  <li key={order.orderNumber}>
-                    <button
-                      type="button"
-                      onClick={() => selectOrder(order.orderNumber)}
-                      className={`w-full rounded-xl border p-3 text-right transition ${
-                        order.orderNumber === selectedOrderNumber
-                          ? "border-teal-500 bg-teal-50"
-                          : "border-gray-200 bg-white hover:border-teal-300"
-                      }`}
+              <ul className="divide-y divide-gray-100">
+                {historyOrders.map((order) => {
+                  const isExpanded = expandedHistoryOrder?.orderNumber === order.orderNumber;
+                  const statusLabel =
+                    getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr;
+
+                  return (
+                    <motion.li
+                      key={order.id}
+                      layout
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="px-3 sm:px-4"
                     >
-                      <span className="block whitespace-nowrap font-bold text-sm text-gray-900" dir="ltr">
-                        {formatCustomerOrderNumber(order.orderNumber)}
-                      </span>
-                      <span className="mt-1 block text-[10px] text-gray-500">{formatDate(order.createdAt)}</span>
-                      <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        order.status.code === "delivered" ? "bg-emerald-100 text-emerald-800" :
-                        order.status.code === "cancelled" ? "bg-red-100 text-red-800" :
-                        "bg-teal-100 text-teal-800"
-                      }`}>
-                        {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => toggleHistoryOrder(order.orderNumber)}
+                        className="flex min-h-[76px] w-full items-center gap-3 py-3 text-right"
+                      >
+                        <span
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                            order.status.code === "cancelled"
+                              ? "bg-red-50 text-red-600"
+                              : "bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
+                          <PackageCheck aria-hidden="true" className="h-5 w-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-extrabold text-gray-900" dir="ltr">
+                              {formatCustomerOrderNumber(order.orderNumber)}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${getStatusBadgeClass(
+                                order.status.code,
+                              )}`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </span>
+                          <span className="mt-1 block text-xs text-gray-500">
+                            {formatDate(order.createdAt)}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${
+                            isExpanded ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {isExpanded && (
+                          <motion.div
+                            key={`${order.id}-details`}
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="space-y-3 pb-4">
+                              <OrderRoute order={order} compact />
+                              {order.details && (
+                                <p className="rounded-xl bg-gray-50 p-3 text-sm leading-6 text-gray-700">
+                                  {order.details}
+                                </p>
+                              )}
+
+                              {order.rating ? (
+                                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
+                                  <p className="text-xs font-bold text-emerald-800">تقييمك</p>
+                                  <div className="mt-1 flex gap-1 text-amber-500" aria-label={`${order.rating.stars ?? 0} من 5 نجوم`}>
+                                    {Array.from({ length: 5 }, (_, index) => (
+                                      <Star
+                                        key={index}
+                                        aria-hidden="true"
+                                        className={`h-4 w-4 ${
+                                          index < (order.rating?.stars ?? 0)
+                                            ? "fill-current"
+                                            : "text-gray-300"
+                                        }`}
+                                      />
+                                    ))}
+                                  </div>
+                                  {order.rating.comment && (
+                                    <p className="mt-2 text-sm text-gray-700">
+                                      {order.rating.comment}
+                                    </p>
+                                  )}
+                                </div>
+                              ) : order.status.code === "delivered" ? (
+                                <form
+                                  onSubmit={(event) => void submitRating(event, order)}
+                                  className="rounded-xl border border-amber-100 bg-amber-50/70 p-3"
+                                >
+                                  <p className="text-sm font-extrabold text-gray-900">
+                                    قيّم تجربتك
+                                  </p>
+                                  <div className="mt-2 flex gap-1" dir="ltr">
+                                    {[1, 2, 3, 4, 5].map((stars) => (
+                                      <button
+                                        key={stars}
+                                        type="button"
+                                        aria-label={`${stars} من 5 نجوم`}
+                                        aria-pressed={selectedStars === stars}
+                                        onClick={() => setSelectedStars(stars)}
+                                        className={`rounded p-1 transition ${
+                                          selectedStars >= stars
+                                            ? "text-amber-500"
+                                            : "text-gray-300 hover:text-amber-400"
+                                        }`}
+                                      >
+                                        <Star
+                                          aria-hidden="true"
+                                          className={`h-6 w-6 ${
+                                            selectedStars >= stars ? "fill-current" : ""
+                                          }`}
+                                        />
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <textarea
+                                    value={ratingComment}
+                                    onChange={(event) => setRatingComment(event.target.value)}
+                                    maxLength={1000}
+                                    rows={2}
+                                    className="mt-2 w-full rounded-lg border border-gray-200 bg-white p-2 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+                                    placeholder="شاركنا رأيك (اختياري)"
+                                  />
+                                  {ratingError && (
+                                    <p role="alert" className="mt-2 text-xs font-bold text-red-600">
+                                      {ratingError}
+                                    </p>
+                                  )}
+                                  {ratingMessage && (
+                                    <p role="status" className="mt-2 text-xs font-bold text-emerald-700">
+                                      {ratingMessage}
+                                    </p>
+                                  )}
+                                  <button
+                                    type="submit"
+                                    disabled={isSubmittingRating || selectedStars === 0}
+                                    className="mt-3 min-h-10 rounded-lg bg-teal-600 px-4 text-sm font-bold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {isSubmittingRating ? "جارٍ الإرسال..." : "إرسال التقييم"}
+                                  </button>
+                                </form>
+                              ) : null}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </motion.li>
+                  );
+                })}
               </ul>
             )}
-          </section>
-
-          {/* تفاصيل الطلب */}
-          <section className="min-w-0">
-            {selectedOrder ? (
-              <article className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-                
-                {/* رأس الكارت - الحالة الحالية */}
-                <div className="bg-gradient-to-l from-teal-900 to-teal-700 p-5 text-white">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="whitespace-nowrap text-sm font-semibold text-teal-100">
-                        رقم الطلب:{" "}
-                        <span dir="ltr" className="inline-block">
-                          {formatCustomerOrderNumber(selectedOrder.orderNumber)}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="text-center">
-                      <p className="text-xs text-teal-200">الحالة الحالية</p>
-                      <p className="font-extrabold text-lg mt-0.5">{selectedStatusLabel}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* شريط التقدم */}
-                <div className="px-5 pt-5">
-                  <div className="h-2.5 w-full bg-gray-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-teal-500 rounded-full transition-all duration-500"
-                      style={{ width: `${progressPercentage}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between mt-2 text-[10px] font-bold text-gray-400">
-                    {CUSTOMER_ORDER_STATUS_STEPS.map((step) => (
-                      <span key={step.code} className="text-center">
-                        {step.label}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* تفاصيل بسيطة */}
-                <div className="p-5 space-y-3">
-                  {canCancelCustomerOrder(selectedOrder.status.code) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCancelError("");
-                        setIsCancelDialogOpen(true);
-                      }}
-                      disabled={isCancellingOrder}
-                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-500 py-2.5 text-sm font-bold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <span aria-hidden="true">×</span>
-                      إلغاء الطلب
-                    </button>
-                  )}
-                  
-                  {/* الاستلام والتسليم */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl bg-teal-50 p-3 text-center">
-                      <p className="text-xs font-bold text-teal-800 mb-1">📍 من</p>
-                      <p className="text-sm font-bold text-gray-800">{selectedOrder.pickupAreaName || "GPS"}</p>
-                      <p className="text-[10px] text-gray-500">{selectedOrder.pickupGovernorateName}</p>
-                    </div>
-                    <div className="rounded-xl bg-orange-50 p-3 text-center">
-                      <p className="text-xs font-bold text-orange-800 mb-1">🏁 إلى</p>
-                      <p className="text-sm font-bold text-gray-800">{selectedOrder.dropoffAreaName || "GPS"}</p>
-                      <p className="text-[10px] text-gray-500">{selectedOrder.dropoffGovernorateName}</p>
-                    </div>
-                  </div>
-
-                  {/* رسائل حسب الحالة */}
-                  {statusMessage ? (
-                    <div
-                      role="status"
-                      className={`rounded-xl p-3 text-center text-sm ${statusMessage.className}`}
-                    >
-                      {statusMessage.text}
-                    </div>
-                  ) : null}
-
-                  {/* بيانات المندوب */}
-                  {selectedOrder.courier && (
-                    <div className="rounded-xl border border-teal-100 bg-teal-50/50 p-3">
-                      <p className="text-xs font-bold text-teal-800 mb-1">المندوب</p>
-                      <div className="flex items-center justify-between">
-                        <p className="text-sm font-bold text-gray-800">{selectedOrder.courier.fullName}</p>
-                        {selectedOrder.courier.phone && (
-                          <a href={`tel:${selectedOrder.courier.phone}`} className="text-sm font-bold text-teal-700 underline">
-                            {selectedOrder.courier.phone}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* التقييم */}
-                  {selectedOrder.status.code === "delivered" && !selectedOrder.rating && (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                      <h3 className="font-extrabold text-sm text-gray-900 mb-2">⭐ قيّم تجربتك</h3>
-                      <form onSubmit={submitRating} className="space-y-3">
-                        <div className="flex justify-center gap-2" dir="ltr">
-                          {[1, 2, 3, 4, 5].map((stars) => (
-                            <button
-                              key={stars}
-                              type="button"
-                              aria-label={`${stars} من 5 نجوم`}
-                              onClick={() => setSelectedStars(stars)}
-                              className={`text-2xl transition ${
-                                selectedStars >= stars ? "text-amber-500" : "text-gray-300"
-                              }`}
-                            >
-                              ★
-                            </button>
-                          ))}
-                        </div>
-                        <textarea
-                          value={ratingComment}
-                          onChange={(event) => setRatingComment(event.target.value)}
-                          maxLength={1000}
-                          rows={2}
-                          className="w-full rounded-lg border border-gray-300 p-2 text-sm"
-                          placeholder="شاركنا رأيك (اختياري)"
-                        />
-                        {ratingError && <p className="text-xs font-bold text-red-600">{ratingError}</p>}
-                        {ratingMessage && <p className="text-xs font-bold text-emerald-700">{ratingMessage}</p>}
-                        <button
-                          type="submit"
-                          disabled={isSubmittingRating || selectedStars === 0}
-                          className="w-full rounded-lg bg-amber-500 py-2 text-sm font-bold text-white disabled:opacity-50"
-                        >
-                          {isSubmittingRating ? "جارٍ الإرسال..." : "إرسال التقييم"}
-                        </button>
-                      </form>
-                    </div>
-                  )}
-
-                  {selectedOrder.rating && (
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center">
-                      <p className="text-xs font-bold text-emerald-800 mb-1">تقييمك</p>
-                      <p className="text-lg text-amber-500">
-                        {"★".repeat(selectedOrder.rating.stars || 0)}{"☆".repeat(5 - (selectedOrder.rating.stars || 0))}
-                      </p>
-                      {selectedOrder.rating.comment && <p className="text-xs text-gray-600 mt-1">{selectedOrder.rating.comment}</p>}
-                    </div>
-                  )}
-
-                </div>
-              </article>
-            ) : (
-              <div className="text-center py-12 text-gray-500">اختر طلباً من القائمة لعرض تفاصيله</div>
-            )}
-          </section>
-        </div>
-        {isCancelDialogOpen && selectedOrder && canCancelCustomerOrder(selectedOrder.status.code) && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div
-              role="alertdialog"
-              aria-modal="true"
-              aria-labelledby="cancel-order-title"
-              className="w-full max-w-sm rounded-2xl bg-white p-5 text-center shadow-xl"
-              dir="rtl"
-            >
-              <h2 id="cancel-order-title" className="text-lg font-extrabold text-slate-900">
-                تأكيد إلغاء الطلب
-              </h2>
-              <p className="mt-3 text-sm text-slate-600">هل أنت متأكد من إلغاء الطلب؟</p>
-              {cancelError && (
-                <p role="alert" className="mt-3 text-sm font-bold text-red-600">
-                  {cancelError}
-                </p>
-              )}
-              <div className="mt-5 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsCancelDialogOpen(false)}
-                  disabled={isCancellingOrder}
-                  className="flex-1 rounded-lg bg-gray-200 py-2.5 text-sm font-bold text-gray-800 transition hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  تراجع
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void cancelSelectedOrder()}
-                  disabled={isCancellingOrder}
-                  className="flex-1 rounded-lg bg-red-500 py-2.5 text-sm font-bold text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isCancellingOrder ? "جارٍ الإلغاء..." : "تأكيد الإلغاء"}
-                </button>
-              </div>
-            </div>
           </div>
-        )}
+        </section>
+
+        <AnimatePresence>
+          {isCancelDialogOpen && activeOrder?.status.code === "received" && (
+            <motion.div
+              key="cancel-dialog"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/50 p-4 backdrop-blur-sm"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !isCancellingOrder) {
+                  setIsCancelDialogOpen(false);
+                }
+              }}
+            >
+              <motion.div
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="cancel-order-title"
+                initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+                dir="rtl"
+              >
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600">
+                  <X aria-hidden="true" className="h-5 w-5" />
+                </div>
+                <h2
+                  id="cancel-order-title"
+                  className="mt-3 text-center text-lg font-extrabold text-gray-900"
+                >
+                  تأكيد إلغاء الطلب
+                </h2>
+                <p className="mt-2 text-center text-sm text-gray-600">
+                  هل أنت متأكد من إلغاء الطلب؟
+                </p>
+                {cancelError && (
+                  <p role="alert" className="mt-3 text-center text-sm font-bold text-red-600">
+                    {cancelError}
+                  </p>
+                )}
+                <div className="mt-5 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsCancelDialogOpen(false)}
+                    disabled={isCancellingOrder}
+                    className="min-h-11 flex-1 rounded-xl bg-gray-100 text-sm font-bold text-gray-700 transition hover:bg-gray-200 disabled:opacity-60"
+                  >
+                    تراجع
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void cancelActiveOrder()}
+                    disabled={isCancellingOrder}
+                    className="min-h-11 flex-1 rounded-xl bg-red-500 text-sm font-bold text-white transition hover:bg-red-600 disabled:opacity-60"
+                  >
+                    {isCancellingOrder ? "جارٍ الإلغاء..." : "تأكيد الإلغاء"}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </main>
   );
