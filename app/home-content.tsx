@@ -239,16 +239,12 @@ export default function HomeContent() {
             />
           </div>
           <div className="relative z-10 max-w-[68%] sm:max-w-[58%]">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-teal-50 backdrop-blur-sm sm:text-xs">
-              <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-orange-300" />
-              توصيلك في كل خطوة
-            </span>
-            <h1 className="mt-4 text-2xl font-black leading-tight sm:text-4xl">
+            <h1 className="text-2xl font-black leading-tight sm:text-4xl">
               مرحباً بك في
               <span className="block text-orange-300">Fel Sekka</span>
             </h1>
             <p className="mt-2 max-w-sm text-sm font-medium leading-6 text-teal-50 sm:mt-3 sm:text-base">
-              خدماتك أسهل وأسرع — اطلب اللي تحتاجه وسيبه علينا.
+              وفّر وقتك ومجهودك… وسيب التوصيل علينا.
             </p>
             <Link
               href="/create-order"
@@ -337,7 +333,6 @@ export default function HomeContent() {
         <section aria-labelledby="home-services-heading">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-bold text-teal-700">كل اللي تحتاجه</p>
               <h2 id="home-services-heading" className="mt-1 text-xl font-black text-slate-900 sm:text-2xl">
                 خدماتنا
               </h2>
@@ -387,18 +382,22 @@ export default function HomeContent() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           aria-labelledby="track-banner-heading"
-          className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-l from-teal-800 via-teal-700 to-teal-600 px-5 py-5 text-white shadow-lg shadow-teal-900/10 sm:px-8 sm:py-7"
+          className="relative isolate min-h-[180px] overflow-hidden rounded-3xl bg-gradient-to-l from-teal-800 via-teal-700 to-teal-600 px-5 py-5 text-white shadow-lg shadow-teal-900/10 sm:min-h-[200px] sm:px-8 sm:py-7"
         >
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-0 w-[48%] opacity-50 sm:w-[42%] sm:opacity-75">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
             <Image
               src="/track-banner.png"
               alt=""
               fill
-              sizes="(max-width: 640px) 48vw, 35vw"
-              className="object-contain object-left mix-blend-screen"
+              sizes="(max-width: 640px) 100vw, 50vw"
+              className="object-contain object-center opacity-20 mix-blend-multiply sm:opacity-25"
             />
           </div>
-          <div className="relative z-10 max-w-[65%] sm:max-w-[58%]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-l from-teal-950/85 via-teal-900/55 to-teal-800/30"
+          />
+          <div className="relative z-10 max-w-[68%] drop-shadow-[0_2px_8px_rgba(0,0,0,0.28)] sm:max-w-[58%]">
             <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-teal-100 sm:text-xs">
               <PackageCheck aria-hidden="true" className="h-4 w-4 text-orange-300" />
               كل التفاصيل في مكان واحد
