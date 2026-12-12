@@ -382,22 +382,22 @@ export default function HomeContent() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           aria-labelledby="track-banner-heading"
-          className="relative isolate min-h-[180px] overflow-hidden rounded-3xl bg-gradient-to-l from-teal-800 via-teal-700 to-teal-600 px-5 py-5 text-white shadow-lg shadow-teal-900/10 sm:min-h-[200px] sm:px-8 sm:py-7"
+          className="relative isolate min-h-[180px] overflow-hidden rounded-3xl bg-gradient-to-l from-teal-700 via-teal-600 to-teal-500 px-5 py-5 text-white shadow-lg shadow-teal-900/10 sm:min-h-[200px] sm:px-8 sm:py-7"
         >
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-0 flex w-[40%] items-center justify-center p-2 sm:w-[42%] sm:p-3"
+          >
             <Image
               src="/track-banner.png"
               alt=""
-              fill
-              sizes="(max-width: 640px) 100vw, 50vw"
-              className="object-contain object-center opacity-20 mix-blend-multiply sm:opacity-25"
+              width={1536}
+              height={1024}
+              sizes="(max-width: 640px) 40vw, 42vw"
+              className="h-full w-full object-contain"
             />
           </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-l from-teal-950/85 via-teal-900/55 to-teal-800/30"
-          />
-          <div className="relative z-10 max-w-[68%] drop-shadow-[0_2px_8px_rgba(0,0,0,0.28)] sm:max-w-[58%]">
+          <div className="relative z-10 max-w-[57%] drop-shadow-[0_2px_8px_rgba(0,0,0,0.28)] sm:max-w-[54%]">
             <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-teal-100 sm:text-xs">
               <PackageCheck aria-hidden="true" className="h-4 w-4 text-orange-300" />
               كل التفاصيل في مكان واحد
