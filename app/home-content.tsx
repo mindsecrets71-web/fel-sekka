@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
+import { BadgeDollarSign } from "lucide-react";
 import { useState } from "react";
 
 export default function HomeContent() {
@@ -82,21 +83,7 @@ export default function HomeContent() {
   className="bg-white p-6 rounded-2xl shadow-sm hover:shadow-lg transition-all border border-teal-50 group relative overflow-hidden flex flex-col items-center text-center"
 >
   <div className="mb-4 flex h-24 w-full items-center justify-center rounded-xl bg-gradient-to-br from-teal-50 to-emerald-100 text-teal-700">
-    <svg
-      aria-hidden="true"
-      className="h-12 w-12"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="1.7"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M8 3.75h6.5L19 8.25v11A1.75 1.75 0 0 1 17.25 21h-9.5A1.75 1.75 0 0 1 6 19.25v-13.5A2 2 0 0 1 8 3.75Z"
-      />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M14 4v4.5h4.5M9 12h6m-6 3.5h6" />
-    </svg>
+    <BadgeDollarSign aria-hidden="true" className="h-12 w-12 stroke-[1.7]" />
   </div>
   <h2 className="text-xl font-bold text-teal-900 mb-2">قائمة الأسعار</h2>
   <p className="text-gray-500 text-sm leading-relaxed">اعرف سعر التوصيل لأي منطقة</p>
