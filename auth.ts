@@ -5,8 +5,23 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { findAdminByEmail } from "@/lib/admin-access";
 
+const authSecret = process.env.AUTH_SECRET;
+if (!authSecret) {
+  throw new Error("The AUTH_SECRET environment variable is required.");
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  secret: process.env.AUTH_SECRET,
+  secret: authSecret,
+  cookies: {
+    pkceCodeVerifier: {
+      options: {
+        httpOnly: true,
+        sameSite: "none",
+        secure: true,
+        path: "/",
+      },
+    },
+  },
   providers: [
     Google,
     Credentials({
