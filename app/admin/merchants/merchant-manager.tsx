@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Copy, LoaderCircle, Store } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Copy,
+  LocateFixed,
+  LoaderCircle,
+  Store,
+} from "lucide-react";
 
 type AreaOption = { id: number; nameAr: string; governorateName: string };
 type MerchantItem = {
@@ -76,6 +83,11 @@ export default function MerchantManager() {
   const [isLoading, setIsLoading] = useState(true);
   const [name, setName] = useState("");
   const [pickupAreaId, setPickupAreaId] = useState("");
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationMessage, setLocationMessage] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -103,6 +115,38 @@ export default function MerchantManager() {
     };
   }, []);
 
+  function locateMerchant() {
+    setLocationMessage(null);
+    setLocationError(null);
+    setLatitude(null);
+    setLongitude(null);
+
+    if (!navigator.geolocation) {
+      setLocationError("المتصفح لا يدعم تحديد الموقع.");
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLatitude(position.coords.latitude);
+        setLongitude(position.coords.longitude);
+        setLocationMessage("تم تحديد الموقع بنجاح.");
+        setIsLocating(false);
+      },
+      (error) => {
+        const messages: Record<number, string> = {
+          1: "لم يتم السماح بالوصول إلى الموقع. تحقق من صلاحيات المتصفح.",
+          2: "تعذر تحديد الموقع الحالي. حاول مرة أخرى.",
+          3: "انتهت مهلة تحديد الموقع. حاول مرة أخرى.",
+        };
+        setLocationError(messages[error.code] ?? "تعذر تحديد الموقع الحالي.");
+        setIsLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  }
+
   async function createMerchant(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
@@ -118,7 +162,12 @@ export default function MerchantManager() {
       const response = await fetch("/api/admin/merchants", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), pickupAreaId: selectedAreaId }),
+        body: JSON.stringify({
+          name: name.trim(),
+          pickupAreaId: selectedAreaId,
+          latitude,
+          longitude,
+        }),
       });
       if (!response.ok) {
         setFormError(await readError(response, "تعذر إضافة المحل."));
@@ -139,6 +188,10 @@ export default function MerchantManager() {
       }));
       setName("");
       setPickupAreaId("");
+      setLatitude(null);
+      setLongitude(null);
+      setLocationMessage(null);
+      setLocationError(null);
       setNotice("تمت إضافة المحل. انسخ الرابط وشاركه معه.");
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "تعذر إضافة المحل.");
@@ -215,6 +268,30 @@ export default function MerchantManager() {
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                onClick={locateMerchant}
+                disabled={isLocating || isSubmitting}
+                className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 text-xs font-bold text-teal-800 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isLocating ? (
+                  <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
+                ) : (
+                  <LocateFixed aria-hidden="true" className="h-4 w-4" />
+                )}
+                {isLocating ? "جارٍ تحديد الموقع..." : "تحديد موقع المحل"}
+              </button>
+              {locationMessage && (
+                <span role="status" className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                  <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+                  {locationMessage}
+                </span>
+              )}
+              {locationError && (
+                <span role="alert" className="mt-2 block text-xs font-semibold text-red-700">
+                  {locationError}
+                </span>
+              )}
             </label>
             {formError && (
               <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800 sm:col-span-2">
@@ -228,7 +305,7 @@ export default function MerchantManager() {
             )}
             <button
               type="submit"
-              disabled={isSubmitting || isLoading || data.areas.length === 0}
+              disabled={isSubmitting || isLocating || isLoading || data.areas.length === 0}
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-orange-500 px-5 font-extrabold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2 sm:justify-self-start"
             >
               {isSubmitting && <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />}

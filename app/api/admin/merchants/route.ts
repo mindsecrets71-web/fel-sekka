@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentAdmin, isSameOriginRequest } from "@/lib/admin-auth";
@@ -8,8 +9,16 @@ const createMerchantSchema = z
   .object({
     name: z.string().trim().min(2).max(120),
     pickupAreaId: z.number().int().positive(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ latitude, longitude }) =>
+      (latitude === undefined || latitude === null) ===
+      (longitude === undefined || longitude === null),
+    { message: "أرسل إحداثيي الموقع معًا أو اتركهما فارغين." },
+  );
 
 export async function GET() {
   await connection();
@@ -115,6 +124,10 @@ export async function POST(request: Request) {
         name: parsed.data.name,
         token: randomBytes(32).toString("hex"),
         pickupAreaId: pickupArea.id,
+        latitude:
+          parsed.data.latitude == null ? null : new Prisma.Decimal(parsed.data.latitude),
+        longitude:
+          parsed.data.longitude == null ? null : new Prisma.Decimal(parsed.data.longitude),
       },
       select: {
         id: true,

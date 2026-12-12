@@ -170,6 +170,8 @@ model Merchant {
   phone        String?
   token        String   @unique
   pickupAreaId Int
+  latitude     Decimal? @db.Decimal(10, 7)
+  longitude    Decimal? @db.Decimal(10, 7)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 
