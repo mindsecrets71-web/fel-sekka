@@ -413,14 +413,14 @@ export default function CreateOrderPage() {
               throw new Error("استجابة خدمة تحديد المنطقة غير صالحة.");
             }
 
-            const placeNames = [
-              result.areaName,
-              ...result.candidates,
-            ]
-              .filter((name): name is string => typeof name === "string")
-              .map((name) => name.trim())
-              .filter(Boolean);
-            const placeName = placeNames[0] ?? "موقعك الحالي";
+            const areaName =
+              typeof result.areaName === "string" ? result.areaName.trim() : "";
+            const placeName =
+              areaName ||
+              result.candidates
+                .map((candidate) => candidate.trim())
+                .find(Boolean) ||
+              "موقعك الحالي";
             const searchTerm = placeName;
             const hasMatches =
               searchTerm.length > 0 &&
@@ -460,9 +460,7 @@ export default function CreateOrderPage() {
               ...current,
               [kind]: {
                 kind: "success",
-                text: hasMatches
-                  ? `تم جلب موقعك (${placeName}). يرجى اختيار منطقتك من القائمة لإكمال الطلب`
-                  : `تم جلب موقعك (${placeName}). يرجى البحث يدوياً عن منطقتك`,
+                text: `تم جلب موقعك (${placeName}). يرجى اختيار منطقتك من القائمة`,
               },
             }));
           } catch (error) {
