@@ -24,7 +24,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
   providers: [
-    Google,
+    Google({
+      // هذا هو السطر السحري اللي هيعطل فحص PKCE لـ Google
+      checks: ["none"],
+    }),
     Credentials({
       credentials: {
         email: {},
@@ -90,11 +93,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const dbUser = await prisma.customer.findUnique({
           where: { email: session.user.email },
-          select: { id: true, governorate: true, phone: true },
+          select: { id: true, fullName: true, governorate: true, phone: true },
         });
         if (dbUser) {
           session.user.id = dbUser.id;
           session.user.role = "customer";
+          session.user.fullName = dbUser.fullName;
           session.user.governorate = dbUser.governorate;
           session.user.phone = dbUser.phone;
         }

@@ -107,7 +107,10 @@ export default function HomeContent() {
   const [isLoadingOrder, setIsLoadingOrder] = useState(true);
   const [orderError, setOrderError] = useState("");
   const [refreshAttempt, setRefreshAttempt] = useState(0);
-  const customerName = session?.user?.name?.trim() || "";
+  const fullName = session?.user?.fullName?.trim() || "";
+  const customerName = fullName || session?.user?.email?.trim() || "مرحباً بك";
+  const customerPhone = session?.user?.phone?.trim() || "";
+  const customerGovernorate = session?.user?.governorate?.trim() || "";
   const isCustomer = session?.user?.role === "customer";
   const isAdmin = session?.user?.role === "admin";
   const notificationCount = activeOrder?.history.length ?? 0;
@@ -195,13 +198,28 @@ export default function HomeContent() {
                 </span>
               )}
             </span>
-            <div className="max-w-[42vw] sm:max-w-none">
+            <div className="max-w-[52vw] sm:max-w-none">
               <p className="text-[10px] font-semibold text-slate-500 sm:text-xs">
-                {customerName ? "مرحباً بعودتك" : "مرحباً بك"}
+                {fullName ? "مرحباً بعودتك" : "مرحباً بك"}
               </p>
               <p className="truncate text-xs font-extrabold text-slate-900 sm:text-sm">
-                {customerName || "في السكة"}
+                {customerName}
               </p>
+              {isCustomer &&
+                (customerPhone && customerGovernorate ? (
+                  <p className="mt-0.5 truncate text-[9px] font-medium text-slate-500 sm:text-[10px]">
+                    <span dir="ltr">{customerPhone}</span>
+                    <span className="px-1">·</span>
+                    {customerGovernorate}
+                  </p>
+                ) : (
+                  <Link
+                    href="/complete-profile"
+                    className="mt-0.5 inline-block text-[9px] font-bold text-teal-700 underline decoration-teal-300 underline-offset-2 sm:text-[10px]"
+                  >
+                    أكمل بياناتك
+                  </Link>
+                ))}
             </div>
             <button
               type="button"
