@@ -1,3 +1,90 @@
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open("fel-sekka-pwa-v1")
+      .then((cache) =>
+        cache.addAll([
+          "/manifest.json",
+          "/offline.html",
+          "/",
+          "/icon-192.png",
+          "/icon-512.png",
+          "/apple-touch-icon.png",
+        ]),
+      )
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("fel-sekka-pwa-") && key !== "fel-sekka-pwa-v1")
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    const publicPages = new Set(["/", "/areas", "/price-list"]);
+    if (!publicPages.has(url.pathname)) return;
+
+    event.respondWith(
+      fetch(request)
+        .then(async (response) => {
+          if (response.ok) {
+            const cache = await caches.open("fel-sekka-pwa-v1");
+            await cache.put(request, response.clone());
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cachedPage =
+            (await caches.match(request)) ??
+            (await caches.match(url.pathname)) ??
+            (await caches.match("/offline.html"));
+          return (
+            cachedPage ??
+            new Response("أنت غير متصل بالإنترنت.", {
+              status: 503,
+              headers: { "Content-Type": "text/plain; charset=utf-8" },
+            })
+          );
+        }),
+    );
+    return;
+  }
+
+  if (
+    url.pathname.startsWith("/_next/static/") ||
+    /\.(?:png|svg|ico|webp|jpe?g|woff2?)$/i.test(url.pathname)
+  ) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then(async (response) => {
+          if (response.ok) {
+            const cache = await caches.open("fel-sekka-pwa-v1");
+            await cache.put(request, response.clone());
+          }
+          return response;
+        });
+      }),
+    );
+  }
+});
+
 self.addEventListener("push", (event) => {
   if (!event.data) return;
 
