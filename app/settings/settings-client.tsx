@@ -202,7 +202,7 @@ export default function CustomerSettings() {
           applicationServerKey: urlBase64ToUint8Array(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY),
         }));
 
-      const response = await fetch("/api/notifications/subscription", {
+      const response = await fetch("/api/push/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(subscription.toJSON()),
@@ -228,7 +228,7 @@ export default function CustomerSettings() {
     setSuccessMessage("");
     try {
       if (localSubscription) {
-        const response = await fetch("/api/notifications/subscription", {
+        const response = await fetch("/api/push/subscribe", {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ endpoint: localSubscription.endpoint }),

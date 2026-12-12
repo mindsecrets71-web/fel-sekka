@@ -1,15 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
 import { signIn } from "next-auth/react";
 
 export default function LoginPage() {
   return (
     <main
-      className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-teal-700 via-teal-600 to-emerald-500 px-4 py-20 sm:px-6"
+      className="relative flex min-h-[calc(100dvh-57px)] items-center justify-center overflow-hidden bg-gradient-to-br from-teal-700 via-teal-600 to-emerald-500 px-4 py-8 sm:px-6 sm:py-12"
       dir="rtl"
     >
       <div
@@ -24,18 +22,6 @@ export default function LoginPage() {
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-1/2 h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/10"
       />
-
-      <header className="absolute inset-x-0 top-0 z-20 px-4 py-4 sm:px-8 sm:py-6">
-        <div className="mx-auto max-w-6xl">
-          <Link
-            href="/"
-            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 text-sm font-bold text-white shadow-sm backdrop-blur-md transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
-          >
-            <ArrowRight aria-hidden="true" className="h-4 w-4" />
-            رجوع
-          </Link>
-        </div>
-      </header>
 
       <motion.section
         initial={{ opacity: 0, y: 18, scale: 0.98 }}
