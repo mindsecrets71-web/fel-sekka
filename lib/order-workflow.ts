@@ -6,6 +6,22 @@ export const CUSTOMER_ORDER_STATUS_STEPS = [
 ] as const;
 
 export const ORDER_STATUS_STEPS = CUSTOMER_ORDER_STATUS_STEPS;
+export const FINAL_CUSTOMER_ORDER_STATUS_CODES = [
+  "delivered",
+  "cancelled",
+  "rejected",
+] as const;
+
+const finalCustomerOrderStatusCodes = new Set<string>(
+  FINAL_CUSTOMER_ORDER_STATUS_CODES,
+);
+
+export function isFinalCustomerOrderStatus(
+  statusCode: string,
+  isFinal = false,
+) {
+  return isFinal || finalCustomerOrderStatusCodes.has(statusCode);
+}
 
 const legacyStageIndexes: Record<string, number> = {
   reviewing: 1,

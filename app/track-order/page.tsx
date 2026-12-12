@@ -21,10 +21,11 @@ import {
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
   getCustomerOrderStatusLabel,
+  isFinalCustomerOrderStatus,
 } from "@/lib/order-workflow";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-type OrderStatus = { code: string; nameAr: string };
+type OrderStatus = { code: string; nameAr: string; isFinal?: boolean };
 type OrderHistoryEntry = {
   createdAt: string;
   note: string | null;
@@ -64,7 +65,8 @@ function isStatus(value: unknown): value is OrderStatus {
   return (
     isRecord(value) &&
     typeof value.code === "string" &&
-    typeof value.nameAr === "string"
+    typeof value.nameAr === "string" &&
+    (value.isFinal === undefined || typeof value.isFinal === "boolean")
   );
 }
 
@@ -135,7 +137,9 @@ function formatCustomerOrderNumber(orderNumber: string) {
 }
 
 function getStatusBadgeClass(statusCode: string) {
-  if (statusCode === "cancelled") return "bg-red-100 text-red-700";
+  if (statusCode === "cancelled" || statusCode === "rejected") {
+    return "bg-red-100 text-red-700";
+  }
   if (statusCode === "delivered") return "bg-emerald-100 text-emerald-700";
   if (statusCode === "received") return "bg-teal-100 text-teal-800";
   return "bg-amber-100 text-amber-800";
@@ -336,11 +340,11 @@ function TrackOrderContent() {
   }, [fetchOrders, status]);
 
   const requestedOrderNumber = searchParams.get("orderNumber") ?? "";
-  const historyOrders = orders.filter(
-    (order) => order.status.code === "delivered" || order.status.code === "cancelled",
+  const historyOrders = orders.filter((order) =>
+    isFinalCustomerOrderStatus(order.status.code, order.status.isFinal),
   );
   const activeOrders = orders.filter(
-    (order) => order.status.code !== "delivered" && order.status.code !== "cancelled",
+    (order) => !isFinalCustomerOrderStatus(order.status.code, order.status.isFinal),
   );
   const requestedActiveOrder = activeOrders.find(
     (order) => order.orderNumber === requestedOrderNumber,
@@ -496,12 +500,11 @@ function TrackOrderContent() {
               تابع طلبك النشط وراجع سجل طلباتك السابقة.
             </p>
           </div>
-          <Link
-            href="/create-order"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-orange-600"
-          >
-            + طلب جديد
-          </Link>
+          {activeOrder && (
+            <p className="max-w-xs rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800">
+              لديك طلب قيد التنفيذ، لا يمكنك إنشاء طلب جديد حتى يكتمل أو يتم إلغاؤه.
+            </p>
+          )}
         </motion.header>
 
         <AnimatePresence initial={false}>

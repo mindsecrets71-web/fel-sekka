@@ -8,6 +8,7 @@ import { getApprovedAreaFare } from "@/lib/approved-area-fares";
 import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { createOrderSchema, isValidCustomerPhone } from "@/lib/order-validation";
 import { recordOrderNotification } from "@/lib/order-notifications";
+import { FINAL_CUSTOMER_ORDER_STATUS_CODES } from "@/lib/order-workflow";
 
 function isUniqueConstraintError(error: unknown): boolean {
   return (
@@ -83,6 +84,18 @@ function createOrderNumber() {
   return `ORD-${new Date().getFullYear()}-${randomBytes(8).toString("hex").toUpperCase()}`;
 }
 
+function activeOrderWhere(customerId: string): Prisma.OrderWhereInput {
+  return {
+    customerId,
+    status: {
+      is: {
+        isFinal: false,
+        code: { notIn: [...FINAL_CUSTOMER_ORDER_STATUS_CODES] },
+      },
+    },
+  };
+}
+
 export async function GET() {
   await connection();
 
@@ -124,7 +137,7 @@ export async function GET() {
         dropoffAreaName: true,
         dropoffAddress: true,
         dropoffSource: true,
-        status: { select: { code: true, nameAr: true } },
+        status: { select: { code: true, nameAr: true, isFinal: true } },
         history: {
           select: {
             createdAt: true,
@@ -289,10 +302,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ orderNumber: existing.orderNumber }, { status: 200 });
     }
 
+    const activeOrder = await prisma.order.findFirst({
+      where: activeOrderWhere(customer.id),
+      select: { id: true },
+    });
+    if (activeOrder) {
+      return NextResponse.json(
+        {
+          error:
+            "لديك طلب قيد التنفيذ. لا يمكنك إنشاء طلب جديد حتى يتم إغلاق الطلب الحالي.",
+          code: "ACTIVE_ORDER_EXISTS",
+        },
+        { status: 409 },
+      );
+    }
+
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
         const creation = await prisma.$transaction(
           async (transaction) => {
+            const transactionActiveOrder = await transaction.order.findFirst({
+              where: activeOrderWhere(customer.id),
+              select: { id: true },
+            });
+            if (transactionActiveOrder) {
+              return { kind: "active-order-exists" as const };
+            }
+
             const transactionGovernorate = await transaction.governorate.findUnique({
               where: { id: operatingGovernorate.id },
               select: { isActive: true },
@@ -390,6 +426,16 @@ export async function POST(request: Request) {
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
 
+        if (creation.kind === "active-order-exists") {
+          return NextResponse.json(
+            {
+              error:
+                "لديك طلب قيد التنفيذ. لا يمكنك إنشاء طلب جديد حتى يتم إغلاق الطلب الحالي.",
+              code: "ACTIVE_ORDER_EXISTS",
+            },
+            { status: 409 },
+          );
+        }
         if (creation.kind === "governorate-unavailable") {
           return NextResponse.json(
             { error: "محافظة السويس غير متاحة حاليًا." },

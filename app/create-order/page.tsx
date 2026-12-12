@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import SearchableSelect, {
   type SearchableSelectOption,
 } from "@/components/SearchableSelect";
+import { isFinalCustomerOrderStatus } from "@/lib/order-workflow";
 
 type Area = {
   id: number;
@@ -40,6 +41,17 @@ const idempotencyStorageKey = "fel-sekka:create-order";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function isCustomerOrderListEntry(
+  value: unknown,
+): value is { status: { code: string; isFinal?: boolean } } {
+  return (
+    isRecord(value) &&
+    isRecord(value.status) &&
+    typeof value.status.code === "string" &&
+    (value.status.isFinal === undefined || typeof value.status.isFinal === "boolean")
+  );
 }
 
 function formatPrice(price: string) {
@@ -82,6 +94,10 @@ export default function CreateOrderPage() {
   const [areas, setAreas] = useState<Area[]>([]);
   const [isLoadingAreas, setIsLoadingAreas] = useState(true);
   const [areasError, setAreasError] = useState("");
+  const [isCheckingActiveOrder, setIsCheckingActiveOrder] = useState(true);
+  const [hasActiveOrder, setHasActiveOrder] = useState(false);
+  const [activeOrderError, setActiveOrderError] = useState("");
+  const [activeOrderCheckAttempt, setActiveOrderCheckAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [locating, setLocating] = useState<LocationKind | null>(null);
   const [gpsSuggestion, setGpsSuggestion] = useState<GpsSuggestion | null>(null);
@@ -186,6 +202,60 @@ export default function CreateOrderPage() {
       controller.abort();
     };
   }, [session?.user?.role, status]);
+
+  useEffect(() => {
+    if (status !== "authenticated" || session?.user?.role !== "customer") return;
+    const controller = new AbortController();
+    setIsCheckingActiveOrder(true);
+    setActiveOrderError("");
+
+    async function checkForActiveOrder() {
+      try {
+        const response = await fetch("/api/orders", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const message =
+            isRecord(data) && typeof data.error === "string"
+              ? data.error
+              : "تعذر التحقق من طلباتك.";
+          throw new Error(message);
+        }
+        if (
+          !isRecord(data) ||
+          !Array.isArray(data.orders) ||
+          !data.orders.every(isCustomerOrderListEntry)
+        ) {
+          throw new Error("تعذر قراءة قائمة الطلبات.");
+        }
+
+        const hasActive = data.orders.some(
+          (order) =>
+            !isFinalCustomerOrderStatus(
+              order.status.code,
+              order.status.isFinal === true,
+            ),
+        );
+        if (!controller.signal.aborted) {
+          setHasActiveOrder(hasActive);
+          setActiveOrderError("");
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setActiveOrderError(
+            error instanceof Error ? error.message : "تعذر التحقق من طلباتك.",
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsCheckingActiveOrder(false);
+      }
+    }
+
+    void checkForActiveOrder();
+    return () => controller.abort();
+  }, [activeOrderCheckAttempt, session?.user?.role, status]);
 
   useEffect(() => {
     if (farePairKey === null) {
@@ -515,6 +585,10 @@ export default function CreateOrderPage() {
     event.preventDefault();
     setFormError("");
 
+    if (hasActiveOrder) {
+      setFormError("لديك طلب قيد التنفيذ. يرجى الانتظار حتى يكتمل أو يتم إلغاؤه.");
+      return;
+    }
     if (formData.pickupAreaId === null || formData.dropoffAreaId === null) {
       setFormError("اختر منطقة الاستلام ومنطقة التسليم.");
       return;
@@ -572,6 +646,14 @@ export default function CreateOrderPage() {
       if (
         response.status === 409 &&
         isRecord(result) &&
+        result.code === "ACTIVE_ORDER_EXISTS"
+      ) {
+        setHasActiveOrder(true);
+        return;
+      }
+      if (
+        response.status === 409 &&
+        isRecord(result) &&
         result.code === "FARE_CHANGED" &&
         typeof result.priceEgp === "string" &&
         farePairKey !== null
@@ -615,6 +697,77 @@ export default function CreateOrderPage() {
         <p className="rounded-2xl bg-white px-6 py-4 font-semibold shadow-sm">
           جارٍ تجهيز طلبك...
         </p>
+      </main>
+    );
+  }
+
+  if (isCheckingActiveOrder) {
+    return (
+      <main
+        dir="rtl"
+        className="flex min-h-screen items-center justify-center bg-gray-50 p-6 text-gray-700"
+      >
+        <p className="rounded-2xl bg-white px-6 py-4 font-semibold shadow-sm">
+          جارٍ التحقق من طلباتك...
+        </p>
+      </main>
+    );
+  }
+
+  if (activeOrderError) {
+    return (
+      <main
+        dir="rtl"
+        className="flex min-h-screen items-center justify-center bg-gray-50 p-6"
+      >
+        <section className="w-full max-w-md rounded-2xl border border-red-100 bg-white p-6 text-center shadow-sm">
+          <p role="alert" className="text-sm font-semibold leading-6 text-red-700">
+            تعذر التحقق من طلباتك، لذلك لم نعرض نموذج إنشاء الطلب.
+          </p>
+          <p className="mt-2 text-xs text-gray-500">{activeOrderError}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveOrderCheckAttempt((attempt) => attempt + 1)}
+              className="min-h-10 rounded-xl bg-teal-600 px-4 text-sm font-bold text-white transition hover:bg-teal-700"
+            >
+              إعادة المحاولة
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/track-order")}
+              className="min-h-10 rounded-xl bg-gray-100 px-4 text-sm font-bold text-gray-700 transition hover:bg-gray-200"
+            >
+              متابعة الطلبات
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (hasActiveOrder) {
+    return (
+      <main
+        dir="rtl"
+        className="flex min-h-screen items-center justify-center bg-gray-50 p-6"
+      >
+        <section className="w-full max-w-md rounded-2xl border border-gray-100 bg-white p-6 text-center shadow-sm sm:p-8">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+            <PackageCheck aria-hidden="true" className="h-7 w-7" />
+          </span>
+          <h1 className="mt-4 text-xl font-black text-gray-900">لديك طلب قيد التنفيذ</h1>
+          <p className="mt-2 text-sm leading-6 text-gray-600">
+            يرجى الانتظار حتى يكتمل أو يتم إلغاؤه قبل إنشاء طلب جديد.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/track-order")}
+            className="mt-5 min-h-11 rounded-xl bg-orange-500 px-5 text-sm font-extrabold text-white transition hover:bg-orange-600"
+          >
+            الذهاب إلى متابعة الطلب
+          </button>
+        </section>
       </main>
     );
   }

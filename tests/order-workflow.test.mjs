@@ -7,8 +7,17 @@ import {
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
   getCustomerOrderStatusLabel,
+  isFinalCustomerOrderStatus,
   ORDER_STATUS_STEPS,
 } from "../lib/order-workflow.ts";
+
+test("recognizes terminal statuses and the database final-status flag", () => {
+  assert.equal(isFinalCustomerOrderStatus("delivered"), true);
+  assert.equal(isFinalCustomerOrderStatus("cancelled"), true);
+  assert.equal(isFinalCustomerOrderStatus("rejected"), true);
+  assert.equal(isFinalCustomerOrderStatus("received"), false);
+  assert.equal(isFinalCustomerOrderStatus("custom_final", true), true);
+});
 
 test("allows cancellation only before pickup begins", () => {
   assert.equal(canCancelCustomerOrder("received"), true);
