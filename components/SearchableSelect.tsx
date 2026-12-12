@@ -69,12 +69,14 @@ export default function SearchableSelect({
 }: SearchableSelectProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const previousForceOpen = useRef(false);
+  const awaitingAreaSelection = hasGpsSuggestion && value === null;
 
   const filteredOptions = useMemo(() => {
+    if (awaitingAreaSelection) return options;
     const search = normalize(query);
     if (!search) return options;
     return options.filter((option) => normalize(option.label).includes(search));
-  }, [options, query]);
+  }, [awaitingAreaSelection, options, query]);
 
   useEffect(() => {
     if (forceOpen && !previousForceOpen.current) {
@@ -121,7 +123,8 @@ export default function SearchableSelect({
           aria-autocomplete="list"
           aria-expanded={isOpen}
           aria-controls={`${id}-options`}
-          value={query}
+          value={awaitingAreaSelection ? "تم تحديد الموقع" : query}
+          readOnly={awaitingAreaSelection}
           disabled={disabled}
           placeholder={placeholder}
           autoComplete="off"
@@ -138,9 +141,17 @@ export default function SearchableSelect({
               selectOption(filteredOptions[0]);
             }
           }}
-          className="min-w-0 flex-1 bg-transparent py-3 text-sm font-semibold text-gray-900 outline-none placeholder:font-normal placeholder:text-gray-400 disabled:cursor-not-allowed"
+          className={`min-w-0 flex-1 bg-transparent py-3 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-gray-400 disabled:cursor-not-allowed ${
+            awaitingAreaSelection ? "text-emerald-700" : "text-gray-900"
+          }`}
         />
-        {hasGpsSuggestion ? (
+        {awaitingAreaSelection && (
+          <Check
+            aria-label="تم تحديد الموقع"
+            className="h-4 w-4 shrink-0 text-emerald-600"
+          />
+        )}
+        {hasGpsSuggestion && (
           <button
             type="button"
             aria-label={`مسح اقتراح GPS لـ ${label}`}
@@ -151,25 +162,26 @@ export default function SearchableSelect({
           >
             <X aria-hidden="true" className="h-4 w-4" />
           </button>
-        ) : (
-          <button
-            type="button"
-            aria-label={`تحديد ${label} باستخدام GPS`}
-            disabled={disabled || locateDisabled || isLocating}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              onOpenChange(false);
-              onLocate();
-            }}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isLocating ? (
-              <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
-            ) : (
-              <LocateFixed aria-hidden="true" className="h-5 w-5" />
-            )}
-          </button>
         )}
+        <button
+          type="button"
+          aria-label={`تحديد ${label} باستخدام GPS`}
+          disabled={
+            disabled || locateDisabled || isLocating || hasGpsSuggestion
+          }
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            onOpenChange(false);
+            onLocate();
+          }}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isLocating ? (
+            <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+          ) : (
+            <LocateFixed aria-hidden="true" className="h-5 w-5" />
+          )}
+        </button>
         <button
           type="button"
           aria-label={isOpen ? "إغلاق قائمة المناطق" : "فتح قائمة المناطق"}
@@ -186,9 +198,9 @@ export default function SearchableSelect({
         </button>
       </div>
 
-      {hasGpsSuggestion && value === null && (
-        <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800">
-          اقتراح GPS للبحث فقط؛ لم يتم اختيار المنطقة بعد. اختر نتيجة من القائمة.
+      {awaitingAreaSelection && (
+        <p className="mt-1.5 text-xs font-medium text-emerald-700">
+          تم جلب موقعك. اختر منطقتك من القائمة
         </p>
       )}
 

@@ -24,14 +24,12 @@ type Area = {
 type LocationKind = "pickup" | "dropoff";
 type AreaSearch = Record<LocationKind, string>;
 type LocationMessage = {
-  kind: "success" | "error";
+  kind: "error";
   text: string;
 } | null;
 type GpsSuggestion = {
   kind: LocationKind;
   query: string;
-  placeName: string;
-  hasMatches: boolean;
 };
 type FareQuote =
   | { pairKey: string; status: "loading" }
@@ -42,14 +40,6 @@ const idempotencyStorageKey = "fel-sekka:create-order";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function normalizeAreaName(value: string) {
-  return value
-    .toLocaleLowerCase("ar")
-    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function formatPrice(price: string) {
@@ -332,7 +322,7 @@ export default function CreateOrderPage() {
       );
     } else if (source === "selection" && gpsSuggestion?.kind === kind) {
       setGpsSuggestion((current) =>
-        current?.kind === kind ? { ...current, query, hasMatches: true } : current,
+        current?.kind === kind ? { ...current, query } : current,
       );
     }
 
@@ -422,13 +412,6 @@ export default function CreateOrderPage() {
                 .find(Boolean) ||
               "موقعك الحالي";
             const searchTerm = placeName;
-            const hasMatches =
-              searchTerm.length > 0 &&
-              areas.some((area) =>
-                normalizeAreaName(area.nameAr).includes(
-                  normalizeAreaName(searchTerm),
-                ),
-              );
 
             setFormData((current) =>
               kind === "pickup"
@@ -448,21 +431,12 @@ export default function CreateOrderPage() {
             setGpsSuggestion({
               kind,
               query: searchTerm,
-              placeName,
-              hasMatches,
             });
             setAreaSearches((current) => ({
               ...current,
               [kind]: searchTerm,
             }));
             setOpenAreaPicker(kind);
-            setLocationMessages((current) => ({
-              ...current,
-              [kind]: {
-                kind: "success",
-                text: `تم جلب موقعك (${placeName}). يرجى اختيار منطقتك من القائمة`,
-              },
-            }));
           } catch (error) {
             if (locationRequestId.current[kind] === requestId) {
               setLocationMessages((current) => ({
@@ -499,7 +473,7 @@ export default function CreateOrderPage() {
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
       );
     },
-    [areas],
+    [],
   );
 
   function swapAreas() {
@@ -725,11 +699,6 @@ export default function CreateOrderPage() {
                     : undefined
               }
               hasGpsSuggestion={gpsUsedFor === "pickup"}
-              emptyMessage={
-                gpsSuggestion?.kind === "pickup" && !gpsSuggestion.hasMatches
-                  ? "يرجى البحث يدوياً عن منطقتك"
-                  : undefined
-              }
               message={locationMessages.pickup}
               onChange={(value) => updateArea("pickup", value)}
               onQueryChange={(query, source) =>
@@ -819,11 +788,6 @@ export default function CreateOrderPage() {
                     : undefined
               }
               hasGpsSuggestion={gpsUsedFor === "dropoff"}
-              emptyMessage={
-                gpsSuggestion?.kind === "dropoff" && !gpsSuggestion.hasMatches
-                  ? "يرجى البحث يدوياً عن منطقتك"
-                  : undefined
-              }
               message={locationMessages.dropoff}
               onChange={(value) => updateArea("dropoff", value)}
               onQueryChange={(query, source) =>
