@@ -102,6 +102,8 @@ export async function POST(request: Request) {
                 id: true,
                 name: true,
                 isActive: true,
+                latitude: true,
+                longitude: true,
                 pickupArea: {
                   select: {
                     id: true,
@@ -116,6 +118,9 @@ export async function POST(request: Request) {
             });
 
             if (!merchant?.isActive) return { kind: "invalid-merchant" as const };
+            if (merchant.latitude === null || merchant.longitude === null) {
+              return { kind: "location-required" as const };
+            }
             const pickupArea = merchant.pickupArea;
             if (!pickupArea.isActive || !pickupArea.governorate.isActive) {
               return { kind: "pickup-unavailable" as const };
@@ -199,7 +204,9 @@ export async function POST(request: Request) {
                 pickupAreaId: pickupArea.id,
                 pickupAreaName: pickupArea.nameAr,
                 pickupAddress: null,
-                pickupSource: "manual",
+                pickupLat: merchant.latitude,
+                pickupLng: merchant.longitude,
+                pickupSource: "gps",
                 dropoffGovernorateName: pickupArea.governorate.nameAr,
                 dropoffAreaId: dropoffArea.id,
                 dropoffAreaName: dropoffArea.nameAr,
@@ -231,6 +238,12 @@ export async function POST(request: Request) {
 
         if (result.kind === "invalid-merchant") {
           return NextResponse.json({ error: "رابط غير صالح." }, { status: 404 });
+        }
+        if (result.kind === "location-required") {
+          return NextResponse.json(
+            { error: "يجب تحديد موقع المحل أولاً." },
+            { status: 400 },
+          );
         }
         if (result.kind === "pickup-unavailable") {
           return NextResponse.json(

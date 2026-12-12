@@ -5,6 +5,7 @@ import {
   AlertCircle,
   CheckCircle2,
   LoaderCircle,
+  LocateFixed,
   MapPin,
   PackageCheck,
   Phone,
@@ -18,6 +19,8 @@ import SearchableSelect, {
 type MerchantInfo = {
   id: string;
   name: string;
+  latitude: number | null;
+  longitude: number | null;
   pickupArea: {
     id: number;
     nameAr: string;
@@ -39,6 +42,8 @@ function parseMerchant(value: unknown): MerchantInfo {
     !isRecord(value.merchant) ||
     typeof value.merchant.id !== "string" ||
     typeof value.merchant.name !== "string" ||
+    (value.merchant.latitude !== null && typeof value.merchant.latitude !== "number") ||
+    (value.merchant.longitude !== null && typeof value.merchant.longitude !== "number") ||
     !isRecord(value.merchant.pickupArea) ||
     typeof value.merchant.pickupArea.id !== "number" ||
     typeof value.merchant.pickupArea.nameAr !== "string" ||
@@ -49,6 +54,8 @@ function parseMerchant(value: unknown): MerchantInfo {
   return {
     id: value.merchant.id,
     name: value.merchant.name,
+    latitude: value.merchant.latitude,
+    longitude: value.merchant.longitude,
     pickupArea: {
       id: value.merchant.pickupArea.id,
       nameAr: value.merchant.pickupArea.nameAr,
@@ -99,6 +106,9 @@ export default function MerchantPortal({ token }: { token: string }) {
   const [dropoffAddress, setDropoffAddress] = useState("");
   const [fareQuote, setFareQuote] = useState<FareQuote>({ status: "idle" });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingLocation, setIsSavingLocation] = useState(false);
+  const [locationMessage, setLocationMessage] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submission, setSubmission] = useState<SubmissionResult | null>(null);
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
@@ -183,9 +193,87 @@ export default function MerchantPortal({ token }: { token: string }) {
     setSubmitError(null);
   }
 
+  async function saveMerchantLocation(latitude: number, longitude: number) {
+    try {
+      const response = await fetch(
+        `/api/merchant/${encodeURIComponent(token)}/location`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ latitude, longitude }),
+        },
+      );
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(
+          isRecord(body) && typeof body.error === "string"
+            ? body.error
+            : "تعذر حفظ موقع المحل.",
+        );
+      }
+      if (
+        !isRecord(body) ||
+        body.success !== true ||
+        typeof body.latitude !== "number" ||
+        typeof body.longitude !== "number"
+      ) {
+        throw new Error("استجابة حفظ الموقع غير صالحة.");
+      }
+      const savedLatitude = body.latitude;
+      const savedLongitude = body.longitude;
+      setMerchant((current) =>
+        current
+          ? {
+              ...current,
+              latitude: savedLatitude,
+              longitude: savedLongitude,
+            }
+          : current,
+      );
+      setLocationMessage("تم تحديد موقع المحل بنجاح.");
+    } catch (error) {
+      setLocationError(error instanceof Error ? error.message : "تعذر حفظ موقع المحل.");
+    } finally {
+      setIsSavingLocation(false);
+    }
+  }
+
+  function locateMerchant() {
+    setLocationError(null);
+    setLocationMessage(null);
+    if (!navigator.geolocation) {
+      setLocationError("المتصفح لا يدعم تحديد الموقع.");
+      return;
+    }
+
+    setIsSavingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        void saveMerchantLocation(
+          position.coords.latitude,
+          position.coords.longitude,
+        );
+      },
+      (error) => {
+        const messages: Record<number, string> = {
+          1: "لم يتم السماح بالوصول إلى الموقع. تحقق من صلاحيات المتصفح.",
+          2: "تعذر تحديد الموقع الحالي. حاول مرة أخرى.",
+          3: "انتهت مهلة تحديد الموقع. حاول مرة أخرى.",
+        };
+        setLocationError(messages[error.code] ?? "تعذر تحديد الموقع الحالي.");
+        setIsSavingLocation(false);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  }
+
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!merchant || dropoffAreaId === null || fareQuote.status !== "available") return;
+    if (merchant.latitude === null || merchant.longitude === null) {
+      setSubmitError("يجب تحديد موقع المحل أولاً.");
+      return;
+    }
     if (!/^01[0125]\d{8}$/.test(customerPhone.trim())) {
       setSubmitError("أدخل رقم هاتف مصريًا صحيحًا مكوّنًا من 11 رقمًا.");
       return;
@@ -284,6 +372,8 @@ export default function MerchantPortal({ token }: { token: string }) {
     );
   }
 
+  const hasLocation = merchant.latitude !== null && merchant.longitude !== null;
+
   return (
     <main dir="rtl" className="min-h-screen bg-gray-50 px-4 pb-32 pt-8 text-gray-900 sm:px-6 sm:pt-12">
       <div className="mx-auto max-w-2xl">
@@ -357,6 +447,37 @@ export default function MerchantPortal({ token }: { token: string }) {
                       <p className="mt-1 text-xs text-gray-500">محددة مسبقًا من إدارة الخدمة</p>
                     </div>
                   </div>
+                  {!hasLocation && (
+                    <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                      <p className="text-sm font-bold text-amber-900">
+                        يرجى تحديد موقع المحل أولاً لإكمال الطلب.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={locateMerchant}
+                        disabled={isSavingLocation}
+                        className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-extrabold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {isSavingLocation ? (
+                          <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+                        ) : (
+                          <LocateFixed aria-hidden="true" className="h-5 w-5" />
+                        )}
+                        {isSavingLocation ? "جارٍ تحديد الموقع وحفظه..." : "تحديد موقع المحل"}
+                      </button>
+                    </div>
+                  )}
+                  {locationMessage && (
+                    <p role="status" className="mt-3 flex items-center gap-2 text-sm font-semibold text-emerald-700">
+                      <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
+                      {locationMessage}
+                    </p>
+                  )}
+                  {locationError && (
+                    <p role="alert" className="mt-3 text-sm font-semibold text-red-700">
+                      {locationError}
+                    </p>
+                  )}
                 </section>
 
                 <section className="space-y-5 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
@@ -466,6 +587,8 @@ export default function MerchantPortal({ token }: { token: string }) {
                   form="merchant-order-form"
                   disabled={
                     isSubmitting ||
+                    isSavingLocation ||
+                    !hasLocation ||
                     !/^01[0125]\d{8}$/.test(customerPhone.trim()) ||
                     dropoffAreaId === null ||
                     fareQuote.status !== "available"
