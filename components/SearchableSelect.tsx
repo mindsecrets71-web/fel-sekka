@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   Check,
   ChevronDown,
   LoaderCircle,
   LocateFixed,
   Search,
+  X,
 } from "lucide-react";
 
 export type SearchableSelectOption = {
@@ -20,14 +21,20 @@ type SearchableSelectProps = {
   placeholder: string;
   value: number | null;
   query: string;
+  isOpen: boolean;
   options: SearchableSelectOption[];
   disabled?: boolean;
   isLocating?: boolean;
   locateDisabled?: boolean;
+  locateDisabledHint?: string;
+  hasGpsSuggestion?: boolean;
+  emptyMessage?: string;
   message?: { kind: "success" | "error"; text: string } | null;
   onChange: (value: number | null) => void;
-  onQueryChange: (query: string) => void;
+  onQueryChange: (query: string, source: "input" | "selection") => void;
+  onOpenChange: (isOpen: boolean) => void;
   onLocate: () => void;
+  onClearGps?: () => void;
 };
 
 function normalize(value: string) {
@@ -43,17 +50,22 @@ export default function SearchableSelect({
   placeholder,
   value,
   query,
+  isOpen,
   options,
   disabled = false,
   isLocating = false,
   locateDisabled = false,
+  locateDisabledHint,
+  hasGpsSuggestion = false,
+  emptyMessage = "لا توجد منطقة مطابقة.",
   message = null,
   onChange,
   onQueryChange,
+  onOpenChange,
   onLocate,
+  onClearGps,
 }: SearchableSelectProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
 
   const filteredOptions = useMemo(() => {
     const search = normalize(query);
@@ -63,19 +75,19 @@ export default function SearchableSelect({
 
   useEffect(() => {
     function closeOnOutsidePointer(event: PointerEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setIsOpen(false);
+      if (isOpen && !containerRef.current?.contains(event.target as Node)) {
+        onOpenChange(false);
       }
     }
 
     document.addEventListener("pointerdown", closeOnOutsidePointer);
     return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
-  }, []);
+  }, [isOpen, onOpenChange]);
 
   function selectOption(option: SearchableSelectOption) {
     onChange(option.value);
-    onQueryChange(option.label);
-    setIsOpen(false);
+    onQueryChange(option.label, "selection");
+    onOpenChange(false);
   }
 
   return (
@@ -103,14 +115,14 @@ export default function SearchableSelect({
           disabled={disabled}
           placeholder={placeholder}
           autoComplete="off"
-          onFocus={() => setIsOpen(true)}
+          onFocus={() => onOpenChange(true)}
           onChange={(event) => {
-            onQueryChange(event.target.value);
-            setIsOpen(true);
+            onQueryChange(event.target.value, "input");
+            onOpenChange(true);
             if (value !== null) onChange(null);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setIsOpen(false);
+            if (event.key === "Escape") onOpenChange(false);
             if (event.key === "Enter" && isOpen && filteredOptions.length === 1) {
               event.preventDefault();
               selectOption(filteredOptions[0]);
@@ -118,27 +130,43 @@ export default function SearchableSelect({
           }}
           className="min-w-0 flex-1 bg-transparent py-3 text-sm font-semibold text-gray-900 outline-none placeholder:font-normal placeholder:text-gray-400 disabled:cursor-not-allowed"
         />
-        <button
-          type="button"
-          aria-label={`تحديد ${label} باستخدام GPS`}
-          disabled={disabled || locateDisabled || isLocating}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onLocate}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isLocating ? (
-            <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
-          ) : (
-            <LocateFixed aria-hidden="true" className="h-5 w-5" />
-          )}
-        </button>
+        {hasGpsSuggestion ? (
+          <button
+            type="button"
+            aria-label={`مسح اقتراح GPS لـ ${label}`}
+            disabled={disabled}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onClearGps?.()}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={`تحديد ${label} باستخدام GPS`}
+            disabled={disabled || locateDisabled || isLocating}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onOpenChange(false);
+              onLocate();
+            }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isLocating ? (
+              <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+            ) : (
+              <LocateFixed aria-hidden="true" className="h-5 w-5" />
+            )}
+          </button>
+        )}
         <button
           type="button"
           aria-label={isOpen ? "إغلاق قائمة المناطق" : "فتح قائمة المناطق"}
           aria-expanded={isOpen}
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setIsOpen((open) => !open)}
+          onClick={() => onOpenChange(!isOpen)}
           className="flex h-9 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 disabled:opacity-50"
         >
           <ChevronDown
@@ -179,7 +207,7 @@ export default function SearchableSelect({
             })
           ) : (
             <p className="px-3 py-4 text-center text-sm text-gray-500">
-              لا توجد منطقة مطابقة.
+              {emptyMessage}
             </p>
           )}
         </div>
@@ -196,6 +224,11 @@ export default function SearchableSelect({
             <Check aria-hidden="true" className="h-4 w-4 shrink-0" />
           )}
           {message.text}
+        </p>
+      )}
+      {locateDisabledHint && !isLocating && (
+        <p className="mt-2 text-xs font-medium text-amber-700">
+          {locateDisabledHint}
         </p>
       )}
     </div>

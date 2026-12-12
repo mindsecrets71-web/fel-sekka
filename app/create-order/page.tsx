@@ -27,6 +27,12 @@ type LocationMessage = {
   kind: "success" | "error";
   text: string;
 } | null;
+type GpsSuggestion = {
+  kind: LocationKind;
+  query: string;
+  placeName: string;
+  hasMatches: boolean;
+};
 type FareQuote =
   | { pairKey: string; status: "loading" }
   | { pairKey: string; status: "available"; priceEgp: string }
@@ -88,6 +94,8 @@ export default function CreateOrderPage() {
   const [areasError, setAreasError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [locating, setLocating] = useState<LocationKind | null>(null);
+  const [gpsSuggestion, setGpsSuggestion] = useState<GpsSuggestion | null>(null);
+  const [openAreaPicker, setOpenAreaPicker] = useState<LocationKind | null>(null);
   const [locationMessages, setLocationMessages] = useState<
     Record<LocationKind, LocationMessage>
   >({ pickup: null, dropoff: null });
@@ -118,6 +126,7 @@ export default function CreateOrderPage() {
     () => areas.map((area) => ({ value: area.id, label: area.nameAr })),
     [areas],
   );
+  const gpsUsedFor = gpsSuggestion?.kind ?? null;
   const pickupArea = areas.find((area) => area.id === formData.pickupAreaId) ?? null;
   const dropoffArea = areas.find((area) => area.id === formData.dropoffAreaId) ?? null;
   const hasBothAreas = pickupArea !== null && dropoffArea !== null;
@@ -272,17 +281,86 @@ export default function CreateOrderPage() {
     };
   }, [farePairKey, formData.dropoffAreaId, formData.pickupAreaId]);
 
-  const updateArea = useCallback((kind: LocationKind, areaId: number | null) => {
+  const updateArea = useCallback(
+    (kind: LocationKind, areaId: number | null) => {
+      locationRequestId.current[kind] += 1;
+      setLocating((current) => (current === kind ? null : current));
+      setFormError("");
+
+      const keepGpsCoordinates =
+        areaId !== null &&
+        gpsSuggestion?.kind === kind &&
+        areaSearches[kind] === gpsSuggestion.query;
+      const selectedAreaName = areas.find((area) => area.id === areaId)?.nameAr;
+      setLocationMessages((current) => ({
+        ...current,
+        [kind]: keepGpsCoordinates && selectedAreaName
+          ? { kind: "success", text: `تم اختيار المنطقة: ${selectedAreaName}` }
+          : null,
+      }));
+      setFormData((current) =>
+        kind === "pickup"
+          ? {
+              ...current,
+              pickupAreaId: areaId,
+              pickupLat: keepGpsCoordinates ? current.pickupLat : null,
+              pickupLng: keepGpsCoordinates ? current.pickupLng : null,
+            }
+          : {
+              ...current,
+              dropoffAreaId: areaId,
+              dropoffLat: keepGpsCoordinates ? current.dropoffLat : null,
+              dropoffLng: keepGpsCoordinates ? current.dropoffLng : null,
+            },
+      );
+    },
+    [areaSearches, areas, gpsSuggestion],
+  );
+
+  function updateAreaSearch(
+    kind: LocationKind,
+    query: string,
+    source: "input" | "selection",
+  ) {
+    if (source === "input" && gpsSuggestion?.kind === kind && query !== gpsSuggestion.query) {
+      setGpsSuggestion(null);
+      setLocationMessages((current) => ({ ...current, [kind]: null }));
+      setFormData((current) =>
+        kind === "pickup"
+          ? { ...current, pickupLat: null, pickupLng: null }
+          : { ...current, dropoffLat: null, dropoffLng: null },
+      );
+    } else if (source === "selection" && gpsSuggestion?.kind === kind) {
+      setGpsSuggestion((current) =>
+        current?.kind === kind ? { ...current, query, hasMatches: true } : current,
+      );
+    }
+
+    setAreaSearches((current) => ({ ...current, [kind]: query }));
+  }
+
+  function clearGpsSuggestion(kind: LocationKind) {
     locationRequestId.current[kind] += 1;
     setLocating((current) => (current === kind ? null : current));
+    setGpsSuggestion((current) => (current?.kind === kind ? null : current));
     setLocationMessages((current) => ({ ...current, [kind]: null }));
-    setFormError("");
+    setAreaSearches((current) => ({
+      ...current,
+      [kind]:
+        areas.find(
+          (area) =>
+            area.id ===
+            (kind === "pickup" ? formData.pickupAreaId : formData.dropoffAreaId),
+        )?.nameAr ?? "",
+    }));
     setFormData((current) =>
       kind === "pickup"
-        ? { ...current, pickupAreaId: areaId, pickupLat: null, pickupLng: null }
-        : { ...current, dropoffAreaId: areaId, dropoffLat: null, dropoffLng: null },
+        ? { ...current, pickupLat: null, pickupLng: null }
+        : { ...current, dropoffLat: null, dropoffLng: null },
     );
-  }, []);
+    setOpenAreaPicker(kind);
+    setFormError("");
+  }
 
   const locateArea = useCallback(
     (kind: LocationKind) => {
@@ -300,6 +378,7 @@ export default function CreateOrderPage() {
       const requestId = locationRequestId.current[kind] + 1;
       locationRequestId.current[kind] = requestId;
       setLocating(kind);
+      setOpenAreaPicker(null);
       setLocationMessages((current) => ({ ...current, [kind]: null }));
       setFormError("");
 
@@ -337,42 +416,67 @@ export default function CreateOrderPage() {
             const placeNames = [
               result.areaName,
               ...result.candidates,
-            ].filter((name): name is string => typeof name === "string");
+            ]
+              .filter((name): name is string => typeof name === "string")
+              .map((name) => name.trim())
+              .filter(Boolean);
             const normalizedNames = new Set(placeNames.map(normalizeAreaName));
-            const matchedArea = areas.find((area) =>
+            const exactArea = areas.find((area) =>
               normalizedNames.has(normalizeAreaName(area.nameAr)),
             );
-
-            if (!matchedArea) {
-              throw new Error(
-                "الموقع الحالي غير متوفر في القائمة، يرجى اختيار المنطقة يدوياً من القائمة",
+            const nearbyArea = exactArea ?? areas.find((area) =>
+              placeNames.some((placeName) => {
+                const normalizedPlace = normalizeAreaName(placeName);
+                const normalizedArea = normalizeAreaName(area.nameAr);
+                return (
+                  normalizedArea.includes(normalizedPlace) ||
+                  normalizedPlace.includes(normalizedArea)
+                );
+              }),
+            );
+            const placeName = placeNames[0] ?? "موقعك الحالي";
+            const searchTerm = nearbyArea?.nameAr ?? placeName;
+            const hasMatches =
+              searchTerm.length > 0 &&
+              areas.some((area) =>
+                normalizeAreaName(area.nameAr).includes(
+                  normalizeAreaName(searchTerm),
+                ),
               );
-            }
 
             setFormData((current) =>
               kind === "pickup"
                 ? {
                     ...current,
-                    pickupAreaId: matchedArea.id,
+                    pickupAreaId: null,
                     pickupLat: coords.latitude,
                     pickupLng: coords.longitude,
                   }
                 : {
                     ...current,
-                    dropoffAreaId: matchedArea.id,
+                    dropoffAreaId: null,
                     dropoffLat: coords.latitude,
                     dropoffLng: coords.longitude,
                   },
             );
+            setGpsSuggestion({
+              kind,
+              query: searchTerm,
+              placeName,
+              hasMatches,
+            });
             setAreaSearches((current) => ({
               ...current,
-              [kind]: matchedArea.nameAr,
+              [kind]: searchTerm,
             }));
+            setOpenAreaPicker(kind);
             setLocationMessages((current) => ({
               ...current,
               [kind]: {
                 kind: "success",
-                text: `تم تحديد المنطقة: ${matchedArea.nameAr}`,
+                text: hasMatches
+                  ? `تم جلب موقعك التقريبي (${placeName}). يرجى اختيار منطقتك من القائمة لإكمال الطلب`
+                  : `تم جلب موقعك التقريبي (${placeName}). يرجى البحث يدوياً عن منطقتك`,
               },
             }));
           } catch (error) {
@@ -437,6 +541,15 @@ export default function CreateOrderPage() {
       pickup: current.dropoff,
       dropoff: current.pickup,
     }));
+    setGpsSuggestion((current) =>
+      current === null
+        ? null
+        : {
+            ...current,
+            kind: current.kind === "pickup" ? "dropoff" : "pickup",
+          },
+    );
+    setOpenAreaPicker(null);
     setFormError("");
   }
 
@@ -611,16 +724,37 @@ export default function CreateOrderPage() {
               placeholder={isLoadingAreas ? "جارٍ تحميل المناطق..." : "ابحث عن منطقة"}
               value={formData.pickupAreaId}
               query={areaSearches.pickup}
+              isOpen={openAreaPicker === "pickup"}
               options={options}
               disabled={isLoadingAreas || areas.length === 0}
               isLocating={locating === "pickup"}
-              locateDisabled={locating !== null}
+              locateDisabled={
+                locating !== null ||
+                (gpsUsedFor !== null && gpsUsedFor !== "pickup")
+              }
+              locateDisabledHint={
+                locating !== null && locating !== "pickup"
+                  ? "جارٍ تحديد الموقع في المكان الآخر."
+                  : gpsUsedFor !== null && gpsUsedFor !== "pickup"
+                    ? "لقد استخدمت تحديد الموقع بالفعل في الوجهة الأخرى."
+                    : undefined
+              }
+              hasGpsSuggestion={gpsUsedFor === "pickup"}
+              emptyMessage={
+                gpsSuggestion?.kind === "pickup" && !gpsSuggestion.hasMatches
+                  ? "يرجى البحث يدوياً عن منطقتك"
+                  : undefined
+              }
               message={locationMessages.pickup}
               onChange={(value) => updateArea("pickup", value)}
-              onQueryChange={(query) =>
-                setAreaSearches((current) => ({ ...current, pickup: query }))
+              onQueryChange={(query, source) =>
+                updateAreaSearch("pickup", query, source)
+              }
+              onOpenChange={(isOpen) =>
+                setOpenAreaPicker(isOpen ? "pickup" : null)
               }
               onLocate={() => locateArea("pickup")}
+              onClearGps={() => clearGpsSuggestion("pickup")}
             />
             <label
               htmlFor="pickup-details"
@@ -683,16 +817,37 @@ export default function CreateOrderPage() {
               placeholder={isLoadingAreas ? "جارٍ تحميل المناطق..." : "ابحث عن منطقة"}
               value={formData.dropoffAreaId}
               query={areaSearches.dropoff}
+              isOpen={openAreaPicker === "dropoff"}
               options={options}
               disabled={isLoadingAreas || areas.length === 0}
               isLocating={locating === "dropoff"}
-              locateDisabled={locating !== null}
+              locateDisabled={
+                locating !== null ||
+                (gpsUsedFor !== null && gpsUsedFor !== "dropoff")
+              }
+              locateDisabledHint={
+                locating !== null && locating !== "dropoff"
+                  ? "جارٍ تحديد الموقع في المكان الآخر."
+                  : gpsUsedFor !== null && gpsUsedFor !== "dropoff"
+                    ? "لقد استخدمت تحديد الموقع بالفعل في الوجهة الأخرى."
+                    : undefined
+              }
+              hasGpsSuggestion={gpsUsedFor === "dropoff"}
+              emptyMessage={
+                gpsSuggestion?.kind === "dropoff" && !gpsSuggestion.hasMatches
+                  ? "يرجى البحث يدوياً عن منطقتك"
+                  : undefined
+              }
               message={locationMessages.dropoff}
               onChange={(value) => updateArea("dropoff", value)}
-              onQueryChange={(query) =>
-                setAreaSearches((current) => ({ ...current, dropoff: query }))
+              onQueryChange={(query, source) =>
+                updateAreaSearch("dropoff", query, source)
+              }
+              onOpenChange={(isOpen) =>
+                setOpenAreaPicker(isOpen ? "dropoff" : null)
               }
               onLocate={() => locateArea("dropoff")}
+              onClearGps={() => clearGpsSuggestion("dropoff")}
             />
             <label
               htmlFor="dropoff-details"
