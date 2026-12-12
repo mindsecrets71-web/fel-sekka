@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import {
   canAdvanceOrderStatus,
   CUSTOMER_ORDER_STATUS_STEPS,
@@ -192,7 +193,7 @@ function RouteMapLink({
       href={routeUrl}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex min-h-10 items-center rounded-lg bg-teal-50 px-3 font-bold text-teal-900 underline"
+      className="inline-flex min-h-9 items-center rounded-lg bg-teal-50 px-3 text-xs font-bold text-teal-900 transition hover:bg-teal-100 sm:text-sm"
     >
       فتح مسار الاستلام والتسليم على خرائط Google
     </a>
@@ -273,6 +274,15 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short" }).format(
     new Date(value),
   );
+}
+
+function getOrderStatusClassName(statusCode: string) {
+  if (statusCode === "delivered") return "bg-emerald-100 text-emerald-800";
+  if (statusCode === "cancelled" || statusCode === "rejected") {
+    return "bg-red-100 text-red-800";
+  }
+  if (statusCode === "received") return "bg-sky-100 text-sky-800";
+  return "bg-amber-100 text-amber-900";
 }
 
 function OrderTimeline({ order }: { order: AdminOrder }) {
@@ -356,6 +366,7 @@ export default function AdminOrderManager() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderFilter>("all");
   const [sourceFilter, setSourceFilter] = useState<OrderSourceFilter>("all");
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [busyRatingOrderId, setBusyRatingOrderId] = useState<string | null>(null);
@@ -632,6 +643,7 @@ export default function AdminOrderManager() {
   });
 
   function openOrder(orderId: string) {
+    setExpandedOrderId(orderId);
     document.getElementById(`order-${orderId}`)?.scrollIntoView({
       behavior: "smooth",
       block: "start",
@@ -713,24 +725,21 @@ export default function AdminOrderManager() {
                     onClick={() => openOrder(order.id)}
                     className="w-full rounded-xl border border-orange-200 bg-white p-4 text-right transition hover:border-orange-400"
                   >
-                    <span className="block font-extrabold text-slate-900">
+                    <span className="block text-xs font-bold text-slate-500" dir="ltr">
+                      {order.orderNumber}
+                    </span>
+                    <span className="mt-1 block font-extrabold text-slate-900">
                       {order.merchant
-                        ? `طلب محل · ${order.merchant.name}`
-                        : `طلب جديد · ${order.customer.fullName || "اسم غير مسجل"}`}
+                        ? `محل · ${order.merchant.name}`
+                        : `عميل · ${order.customer.fullName || "اسم غير مسجل"}`}
                     </span>
-                    <span className="mt-1 block text-sm text-slate-700">
-                      الهاتف:{" "}
-                      {order.merchant?.phone ||
-                        order.customer.phone ||
-                        "لا يوجد رقم هاتف مسجل"}
-                    </span>
-                    {order.merchant && order.customerPhone && (
-                      <span className="mt-1 block text-sm text-slate-700">
-                        رقم العميل: {order.customerPhone}
+                    <span className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${getOrderStatusClassName(order.status.code)}`}>
+                        {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
                       </span>
-                    )}
-                    <span className="mt-3 inline-flex min-h-10 items-center font-bold text-teal-800 underline">
-                      فتح تفاصيل الطلب
+                      <time className="text-xs text-slate-500" dateTime={order.createdAt}>
+                        {formatDate(order.createdAt)}
+                      </time>
                     </span>
                   </button>
                 </li>
@@ -745,9 +754,12 @@ export default function AdminOrderManager() {
         ) : (
           <section className="mt-5">
             <div
+              className="sticky top-0 z-30 -mx-4 mb-4 bg-slate-50/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6"
+            >
+              <div
               role="group"
               aria-label="تصفية الطلبات حسب المصدر"
-              className="mb-4 flex flex-wrap gap-2"
+              className="flex gap-2 overflow-x-auto"
             >
               {[
                 { value: "all", label: "الكل" },
@@ -760,9 +772,10 @@ export default function AdminOrderManager() {
                   aria-pressed={sourceFilter === tab.value}
                   onClick={() => {
                     if (sourceFilter !== tab.value) setIsLoading(true);
+                    setExpandedOrderId(null);
                     setSourceFilter(tab.value as OrderSourceFilter);
                   }}
-                  className={`min-h-10 rounded-xl px-4 text-sm font-bold transition ${
+                  className={`min-h-9 shrink-0 rounded-full px-4 text-xs font-bold transition sm:text-sm ${
                     sourceFilter === tab.value
                       ? "bg-teal-700 text-white shadow-sm"
                       : "border border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:text-teal-800"
@@ -771,10 +784,11 @@ export default function AdminOrderManager() {
                   {tab.label}
                 </button>
               ))}
+              </div>
             </div>
             <div className="mb-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
               <label className="text-sm font-bold text-slate-800">
-                البحث برقم الطلب أو اسم العميل أو الهاتف
+                البحث برقم الطلب أو اسم العميل أو المحل أو الهاتف
                 <input
                   type="search"
                   value={searchTerm}
@@ -807,7 +821,7 @@ export default function AdminOrderManager() {
                 لا توجد طلبات تطابق البحث أو التصفية المحددة.
               </p>
             ) : (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 {filteredOrders.map((order) => {
                   const stageIndex = getOrderStageIndex(order.status.code);
                   const nextStep = stageIndex >= 0 ? ORDER_STATUS_STEPS[stageIndex + 1] : undefined;
@@ -827,77 +841,66 @@ export default function AdminOrderManager() {
                     : false;
                   const copyResult = copyFeedback[order.id];
                   const rating = order.rating;
+                  const isExpanded = expandedOrderId === order.id;
 
                   return (
                     <article
                       id={`order-${order.id}`}
                       key={order.id}
-                      className="scroll-mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                      className="scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
                     >
-                      {/* Header */}
-                      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:p-5">
-                        <div>
-                          <h2 className="text-lg font-extrabold text-slate-900">
-                            الطلب <span dir="ltr">{order.orderNumber}</span>
-                          </h2>
-                          <span
-                            className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
-                              order.merchant
-                                ? "bg-sky-100 text-sky-800"
-                                : "bg-slate-100 text-slate-700"
-                            }`}
-                          >
-                            {order.merchant ? "محل" : "عميل مباشر"}
-                          </span>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {formatDate(order.createdAt)}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className={`rounded-full px-3 py-1.5 text-sm font-bold ${
-                            order.status.code === "delivered" ? "bg-emerald-100 text-emerald-800" :
-                            order.status.code === "cancelled" ? "bg-red-100 text-red-800" :
-                            "bg-teal-100 text-teal-800"
-                          }`}>
-                            {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
-                          </span>
-                          {rating && (
-                            <span className="rounded-full bg-amber-100 px-3 py-1.5 text-sm font-bold text-amber-800">
-                              ★ {rating.stars === null ? "" : `${rating.stars}/5`}
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            disabled={
-                              busyDeleteOrderId !== null ||
-                              busyOrderId !== null ||
-                              busyRatingOrderId !== null
-                            }
-                            onClick={() => {
-                              setDeleteErrorMessage("");
-                              setPendingDeleteOrder(order);
-                            }}
-                            className="inline-flex min-h-10 items-center justify-center rounded-xl border border-red-200 bg-white px-4 text-sm font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            حذف الطلب
-                          </button>
-                        </div>
-                      </header>
-
-                      {/* Order Data Card */}
-                      <div className="p-4 sm:p-5">
-                        <section className="rounded-2xl border border-teal-100 bg-white p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                            <h3 className="text-lg font-extrabold text-teal-950">📋 بيانات الطلب</h3>
-                            <button
-                              type="button"
-                              onClick={() => void copyOrderData(order)}
-                              className="inline-flex min-h-10 items-center justify-center rounded-xl bg-teal-600 px-4 text-sm font-bold text-white transition hover:bg-teal-700"
-                            >
-                              {copyResult?.status === "success" ? "✅ تم النسخ" : "📋 نسخ للواتساب"}
-                            </button>
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        aria-controls={isExpanded ? `order-details-${order.id}` : undefined}
+                        onClick={() =>
+                          setExpandedOrderId((current) =>
+                            current === order.id ? null : order.id,
+                          )
+                        }
+                        className="w-full bg-white p-4 text-right transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-teal-100 sm:p-5"
+                      >
+                        <div className="flex min-w-0 items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <h2 className="truncate text-sm font-extrabold text-slate-900 sm:text-base">
+                              <span>الطلب </span>
+                              <span dir="ltr" className="break-all">{order.orderNumber}</span>
+                            </h2>
+                            <p className="mt-1 truncate text-sm font-semibold text-slate-600">
+                              {order.merchant
+                                ? `محل · ${order.merchant.name}`
+                                : `عميل · ${order.customer.fullName || "اسم غير مسجل"}`}
+                            </p>
                           </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs font-bold ${getOrderStatusClassName(order.status.code)}`}
+                            >
+                              {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
+                            </span>
+                            <ChevronDown
+                              aria-hidden="true"
+                              className={`h-5 w-5 text-slate-500 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                            />
+                          </div>
+                        </div>
+                        <time
+                          dateTime={order.createdAt}
+                          className="mt-2 block text-xs text-slate-500"
+                        >
+                          {formatDate(order.createdAt)}
+                        </time>
+                      </button>
 
+                      {isExpanded && (
+                        <div
+                          id={`order-details-${order.id}`}
+                          className="border-t border-slate-200 p-4 sm:p-5"
+                        >
+                        <section className="rounded-2xl border border-teal-100 bg-white p-4">
+                          <h3 className="border-b border-slate-100 pb-4 text-lg font-extrabold text-teal-950">
+                            بيانات الطلب
+                          </h3>
                           <div className="grid gap-3 pt-4 sm:grid-cols-2">
                             <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                               <h4 className="text-xs font-bold text-slate-500">اسم العميل</h4>
@@ -946,22 +949,6 @@ export default function AdminOrderManager() {
                                 </div>
                               </div>
                             )}
-                            <LocationDetails
-                              title="📍 مكان الاستلام"
-                              areaName={order.pickupAreaName}
-                              governorateName={order.pickupGovernorateName}
-                              address={order.pickupAddress}
-                              latitude={order.pickupLat}
-                              longitude={order.pickupLng}
-                            />
-                            <LocationDetails
-                              title="🏁 مكان التسليم"
-                              areaName={order.dropoffAreaName}
-                              governorateName={order.dropoffGovernorateName}
-                              address={order.dropoffAddress}
-                              latitude={order.dropoffLat}
-                              longitude={order.dropoffLng}
-                            />
                             <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 sm:col-span-2">
                               <h4 className="text-xs font-bold text-slate-500">تفاصيل الطلب</h4>
                               <p className="mt-1 text-sm leading-6 text-slate-800">
@@ -969,17 +956,72 @@ export default function AdminOrderManager() {
                               </p>
                             </div>
                           </div>
-                          {copyResult && (
-                            <p
-                              role={copyResult.status === "error" ? "alert" : "status"}
-                              className={`mt-3 text-sm font-semibold ${
-                                copyResult.status === "error" ? "text-red-700" : "text-emerald-800"
-                              }`}
-                            >
-                              {copyResult.message}
-                            </p>
-                          )}
                         </section>
+
+                        <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
+                          <h3 className="mb-3 text-base font-extrabold text-slate-900">
+                            مسار الطلب
+                          </h3>
+                          <div className="grid gap-3 md:grid-cols-2">
+                            <LocationDetails
+                              title="مكان الاستلام"
+                              areaName={order.pickupAreaName}
+                              governorateName={order.pickupGovernorateName}
+                              address={order.pickupAddress}
+                              latitude={order.pickupLat}
+                              longitude={order.pickupLng}
+                            />
+                            <LocationDetails
+                              title="مكان التسليم"
+                              areaName={order.dropoffAreaName}
+                              governorateName={order.dropoffGovernorateName}
+                              address={order.dropoffAddress}
+                              latitude={order.dropoffLat}
+                              longitude={order.dropoffLng}
+                            />
+                          </div>
+                        </section>
+
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void copyOrderData(order)}
+                            className="inline-flex min-h-9 items-center justify-center rounded-lg bg-teal-700 px-3 text-xs font-bold text-white transition hover:bg-teal-800 sm:text-sm"
+                          >
+                            {copyResult?.status === "success" ? "تم النسخ" : "نسخ للواتساب"}
+                          </button>
+                          <RouteMapLink
+                            pickupLat={order.pickupLat}
+                            pickupLng={order.pickupLng}
+                            dropoffLat={order.dropoffLat}
+                            dropoffLng={order.dropoffLng}
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              busyDeleteOrderId !== null ||
+                              busyOrderId !== null ||
+                              busyRatingOrderId !== null
+                            }
+                            onClick={() => {
+                              setDeleteErrorMessage("");
+                              setPendingDeleteOrder(order);
+                            }}
+                            className="inline-flex min-h-9 items-center justify-center rounded-lg border border-red-200 bg-white px-3 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+                          >
+                            حذف الطلب
+                          </button>
+                        </div>
+                        {copyResult && (
+                          <p
+                            role={copyResult.status === "error" ? "alert" : "status"}
+                            className={`mt-2 text-sm font-semibold ${
+                              copyResult.status === "error" ? "text-red-700" : "text-emerald-800"
+                            }`}
+                          >
+                            {copyResult.message}
+                          </p>
+                        )}
 
                         {/* Rating Section */}
                         {rating && (
@@ -1050,7 +1092,7 @@ export default function AdminOrderManager() {
                         <section className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="text-lg font-extrabold text-slate-900">📊 الحالة والجدول الزمني</h3>
-                            <span className="rounded-full bg-white px-3 py-1.5 text-sm font-bold text-blue-900">
+                            <span className={`rounded-full px-3 py-1.5 text-sm font-bold ${getOrderStatusClassName(order.status.code)}`}>
                               {getCustomerOrderStatusLabel(order.status.code) ?? order.status.nameAr}
                             </span>
                           </div>
@@ -1064,12 +1106,6 @@ export default function AdminOrderManager() {
                             <p className="text-sm text-slate-700">
                               وقت إنشاء الطلب: <strong>{formatDate(order.createdAt)}</strong>
                             </p>
-                            <RouteMapLink
-                              pickupLat={order.pickupLat}
-                              pickupLng={order.pickupLng}
-                              dropoffLat={order.dropoffLat}
-                              dropoffLng={order.dropoffLng}
-                            />
                           </div>
                           <OrderTimeline order={order} />
 
@@ -1146,7 +1182,8 @@ export default function AdminOrderManager() {
                             </p>
                           )}
                         </section>
-                      </div>
+                        </div>
+                      )}
                     </article>
                   );
                 })}
