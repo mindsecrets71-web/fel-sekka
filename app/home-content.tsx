@@ -12,7 +12,6 @@ import {
   LogOut,
   MapPin,
   MoreHorizontal,
-  PackageCheck,
   ShieldCheck,
   type LucideIcon,
   Zap,
@@ -108,6 +107,7 @@ export default function HomeContent() {
   const [isLoadingOrder, setIsLoadingOrder] = useState(true);
   const [orderError, setOrderError] = useState("");
   const [refreshAttempt, setRefreshAttempt] = useState(0);
+  const [trackBannerSrc, setTrackBannerSrc] = useState("/track-banner-new.png");
   const customerName = session?.user?.name?.trim() || "";
   const isCustomer = session?.user?.role === "customer";
   const isAdmin = session?.user?.role === "admin";
@@ -377,46 +377,32 @@ export default function HomeContent() {
           </div>
         </section>
 
-        <motion.section
+        <motion.div
           initial={{ opacity: 0, y: 12 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
-          aria-labelledby="track-banner-heading"
-          className="relative isolate min-h-[180px] overflow-hidden rounded-3xl bg-gradient-to-l from-teal-700 via-teal-600 to-teal-500 px-5 py-5 text-white shadow-lg shadow-teal-900/10 sm:min-h-[200px] sm:px-8 sm:py-7"
+          className="overflow-hidden rounded-3xl shadow-lg shadow-teal-900/10"
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 z-0 flex w-[40%] items-center justify-center p-2 sm:w-[42%] sm:p-3"
+          <Link
+            href="/track-order"
+            aria-label="تابع طلبك الآن"
+            className="relative block h-40 w-full overflow-hidden rounded-3xl bg-gradient-to-l from-teal-700 via-teal-600 to-teal-500 transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-300 sm:h-48 lg:h-56"
           >
             <Image
-              src="/track-banner.png"
-              alt=""
+              src={trackBannerSrc}
+              alt="تابع طلبك الآن - اضغط لمتابعة الطلب"
               width={1536}
               height={1024}
-              sizes="(max-width: 640px) 40vw, 42vw"
+              sizes="100vw"
+              onError={() => {
+                if (trackBannerSrc === "/track-banner-new.png") {
+                  setTrackBannerSrc("/track-banner.png");
+                }
+              }}
               className="h-full w-full object-contain"
             />
-          </div>
-          <div className="relative z-10 max-w-[57%] drop-shadow-[0_2px_8px_rgba(0,0,0,0.28)] sm:max-w-[54%]">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-teal-100 sm:text-xs">
-              <PackageCheck aria-hidden="true" className="h-4 w-4 text-orange-300" />
-              كل التفاصيل في مكان واحد
-            </span>
-            <h2 id="track-banner-heading" className="mt-2 text-lg font-black sm:text-2xl">
-              تابع طلبك الآن
-            </h2>
-            <p className="mt-1 text-xs leading-5 text-teal-100 sm:text-sm">
-              خليك مطمّن واعرف آخر تحديث لطلبك.
-            </p>
-            <Link
-              href="/track-order"
-              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-xs font-black text-white ring-1 ring-white/25 transition hover:bg-white hover:text-teal-800 sm:text-sm"
-            >
-              متابعة الطلب
-              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            </Link>
-          </div>
-        </motion.section>
+          </Link>
+        </motion.div>
 
         <section
           aria-label="مميزات في السكة"
