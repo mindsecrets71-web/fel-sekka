@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getApprovedAreaFare } from "@/lib/approved-area-fares";
 import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { prisma } from "@/lib/db";
+import { assignOrderToCourier } from "@/lib/dispatch";
 import { isValidCustomerPhone } from "@/lib/order-validation";
 import { recordOrderNotification } from "@/lib/order-notifications";
 
@@ -137,6 +138,7 @@ export async function POST(request: Request) {
                 pickupAreaId: true,
                 dropoffAreaId: true,
                 dropoffAddress: true,
+                status: { select: { code: true } },
               },
             });
             if (idempotentOrder) {
@@ -144,7 +146,11 @@ export async function POST(request: Request) {
                 ...input,
                 pickupAreaId: pickupArea.id,
               })
-                ? { kind: "duplicate" as const, orderNumber: idempotentOrder.orderNumber }
+                ? {
+                    kind: "duplicate" as const,
+                    orderNumber: idempotentOrder.orderNumber,
+                    statusCode: idempotentOrder.status.code,
+                  }
                 : { kind: "idempotency-conflict" as const };
             }
 
@@ -176,12 +182,12 @@ export async function POST(request: Request) {
               return { kind: "fare-changed" as const, farePriceEgp };
             }
 
-            const receivedStatus = await transaction.orderStatus.findUnique({
-              where: { code: "received" },
+            const waitingStatus = await transaction.orderStatus.findUnique({
+              where: { code: "waiting_assignment" },
               select: { id: true },
             });
-            if (!receivedStatus) {
-              throw new Error('Order status "received" is not configured.');
+            if (!waitingStatus) {
+              throw new Error('Order status "waiting_assignment" is not configured.');
             }
 
             const customer = await transaction.customer.create({
@@ -199,7 +205,7 @@ export async function POST(request: Request) {
                 customerId: customer.id,
                 merchantId: merchant.id,
                 customerPhone: input.customerPhone,
-                statusId: receivedStatus.id,
+                statusId: waitingStatus.id,
                 pickupGovernorateName: pickupArea.governorate.nameAr,
                 pickupAreaId: pickupArea.id,
                 pickupAreaName: pickupArea.nameAr,
@@ -221,8 +227,16 @@ export async function POST(request: Request) {
             await transaction.orderStatusHistory.create({
               data: {
                 orderId: createdOrder.id,
-                statusId: receivedStatus.id,
-                note: `تم استلام الطلب من محل ${merchant.name}`,
+                statusId: waitingStatus.id,
+                note: `تم استلام الطلب من محل ${merchant.name}، في انتظار إسناد مندوب.`,
+              },
+            });
+            await transaction.orderEvent.create({
+              data: {
+                orderId: createdOrder.id,
+                type: "WAITING_ASSIGNMENT",
+                actor: "SYSTEM",
+                note: "تم استلام الطلب، في انتظار إسناد مندوب.",
               },
             });
 
@@ -280,13 +294,23 @@ export async function POST(request: Request) {
           );
         }
         if (result.kind === "duplicate") {
-          return NextResponse.json({ orderNumber: result.orderNumber }, { status: 200 });
+          return NextResponse.json(
+            { orderNumber: result.orderNumber, statusCode: result.statusCode },
+            { status: 200 },
+          );
         }
 
         const notification = await recordOrderNotification(result.id, "received");
+        let assignment = { assigned: false };
+        try {
+          assignment = await assignOrderToCourier(result.id);
+        } catch (error) {
+          console.error("Could not dispatch newly created merchant order:", error);
+        }
         return NextResponse.json(
           {
             orderNumber: result.orderNumber,
+            statusCode: assignment.assigned ? "assigned" : "waiting_assignment",
             farePriceEgp: result.farePriceEgp,
             notificationStatus: notification.status,
             notificationWarning: notification.warning,
@@ -312,13 +336,17 @@ export async function POST(request: Request) {
                 pickupAreaId: true,
                 dropoffAreaId: true,
                 dropoffAddress: true,
+                status: { select: { code: true } },
               },
             });
             if (
               duplicate &&
               matchesSubmission(duplicate, { ...input, pickupAreaId: merchant.pickupAreaId })
             ) {
-              return NextResponse.json({ orderNumber: duplicate.orderNumber }, { status: 200 });
+              return NextResponse.json(
+                { orderNumber: duplicate.orderNumber, statusCode: duplicate.status.code },
+                { status: 200 },
+              );
             }
             if (duplicate) {
               return NextResponse.json(

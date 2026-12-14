@@ -138,6 +138,7 @@ model Courier {
   phone             String                      @unique
   username          String                      @unique
   availabilityEvents CourierAvailabilityEvent[]
+  assignments        DeliveryAssignment[]
   orders            Order[]
   ratings           Rating[]
 }
@@ -180,6 +181,7 @@ model OrderStatus {
 
 model Order {
   courierId              String?
+  assignedAt             DateTime?
   createdAt              DateTime                 @default(now())
   customerId             String
   details                String?
@@ -213,6 +215,8 @@ model Order {
   status                 OrderStatus              @relation(fields: [statusId], references: [id])
   notificationEvents     OrderNotificationEvent[]
   history                OrderStatusHistory[]
+  assignments            DeliveryAssignment[]
+  events                 OrderEvent[]
   rating                 Rating?
 
   @@unique([customerId, idempotencyKey])
@@ -223,6 +227,33 @@ model Order {
   @@index([dropoffAreaId])
   @@index([statusId])
   @@index([createdAt])
+}
+
+model DeliveryAssignment {
+  id            String    @id @default(cuid())
+  orderId       String
+  courierId     String
+  attemptNumber Int       @default(1)
+  assignedAt    DateTime  @default(now())
+  releasedAt    DateTime?
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  courier       Courier   @relation(fields: [courierId], references: [id])
+
+  @@index([orderId])
+  @@index([courierId, assignedAt])
+}
+
+model OrderEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  type      String
+  actor     String
+  actorId   String?
+  note      String?
+  createdAt DateTime @default(now())
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
 }
 
 model PushSubscription {

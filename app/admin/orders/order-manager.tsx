@@ -278,9 +278,11 @@ function formatDate(value: string) {
 
 function getOrderStatusClassName(statusCode: string) {
   if (statusCode === "delivered") return "bg-emerald-100 text-emerald-800";
-  if (statusCode === "cancelled" || statusCode === "rejected") {
+  if (["cancelled", "rejected", "failed"].includes(statusCode)) {
     return "bg-red-100 text-red-800";
   }
+  if (statusCode === "waiting_assignment") return "bg-amber-100 text-amber-900";
+  if (statusCode === "assigned") return "bg-teal-100 text-teal-800";
   if (statusCode === "received") return "bg-sky-100 text-sky-800";
   return "bg-amber-100 text-amber-900";
 }
@@ -611,7 +613,9 @@ export default function AdminOrderManager() {
     return () => window.removeEventListener("keydown", handleEscape);
   }, [busyDeleteOrderId, pendingDeleteOrder]);
 
-  const newOrders = orders.filter((order) => order.status.code === "received");
+  const newOrders = orders.filter((order) =>
+    ["received", "waiting_assignment"].includes(order.status.code),
+  );
   const ratedOrdersCount = orders.filter((order) => order.rating !== null).length;
   const normalizedSearch = searchTerm.trim().toLocaleLowerCase("ar-EG");
   const filteredOrders = orders.filter((order) => {
@@ -634,11 +638,14 @@ export default function AdminOrderManager() {
       (sourceFilter === "customers" && order.merchantId === null);
     const matchesFilter =
       statusFilter === "all" ||
-      (statusFilter === "new" && order.status.code === "received") ||
+      (statusFilter === "new" &&
+        ["received", "waiting_assignment"].includes(order.status.code)) ||
       (statusFilter === "delivered" && order.status.code === "delivered") ||
       (statusFilter === "cancelled" && order.status.code === "cancelled") ||
       (statusFilter === "ongoing" &&
-        !["received", "delivered", "cancelled"].includes(order.status.code));
+        !["received", "waiting_assignment", "delivered", "failed", "cancelled"].includes(
+          order.status.code,
+        ));
     return matchesSearch && matchesSource && matchesFilter;
   });
 

@@ -4,6 +4,7 @@ import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import { assignOrderToCourier } from "@/lib/dispatch";
 import { getApprovedAreaFare } from "@/lib/approved-area-fares";
 import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { createOrderSchema, isValidCustomerPhone } from "@/lib/order-validation";
@@ -291,6 +292,7 @@ export async function POST(request: Request) {
 
     const existing = await prisma.order.findFirst({
       where: { customerId: customer.id, idempotencyKey },
+      include: { status: { select: { code: true } } },
     });
     if (existing) {
       if (!isSameOrder(existing, orderInput)) {
@@ -299,7 +301,10 @@ export async function POST(request: Request) {
           { status: 409 },
         );
       }
-      return NextResponse.json({ orderNumber: existing.orderNumber }, { status: 200 });
+      return NextResponse.json(
+        { orderNumber: existing.orderNumber, statusCode: existing.status.code },
+        { status: 200 },
+      );
     }
 
     const activeOrder = await prisma.order.findFirst({
@@ -377,18 +382,18 @@ export async function POST(request: Request) {
               return { kind: "fare-changed" as const, farePriceEgp };
             }
 
-            const receivedStatus = await transaction.orderStatus.findUnique({
-              where: { code: "received" },
+            const waitingStatus = await transaction.orderStatus.findUnique({
+              where: { code: "waiting_assignment" },
             });
-            if (!receivedStatus) {
-              throw new Error('Order status "received" is not configured.');
+            if (!waitingStatus) {
+              throw new Error('Order status "waiting_assignment" is not configured.');
             }
 
             const createdOrder = await transaction.order.create({
               data: {
                 orderNumber: createOrderNumber(),
                 customerId: customer.id,
-                statusId: receivedStatus.id,
+                statusId: waitingStatus.id,
                 details: orderInput.orderDetails,
                 pickupGovernorateName: orderInput.governorateName,
                 pickupAreaId: orderInput.pickupAreaId,
@@ -412,8 +417,16 @@ export async function POST(request: Request) {
             await transaction.orderStatusHistory.create({
               data: {
                 orderId: createdOrder.id,
-                statusId: receivedStatus.id,
-                note: "تم استلام الطلب",
+                statusId: waitingStatus.id,
+                note: "تم استلام الطلب، في انتظار إسناد مندوب.",
+              },
+            });
+            await transaction.orderEvent.create({
+              data: {
+                orderId: createdOrder.id,
+                type: "WAITING_ASSIGNMENT",
+                actor: "SYSTEM",
+                note: "تم استلام الطلب، في انتظار إسناد مندوب.",
               },
             });
 
@@ -469,11 +482,18 @@ export async function POST(request: Request) {
           creation.createdOrder.id,
           "received",
         );
+        let assignment = { assigned: false };
+        try {
+          assignment = await assignOrderToCourier(creation.createdOrder.id);
+        } catch (error) {
+          console.error("Could not dispatch newly created customer order:", error);
+        }
 
         console.info("New delivery order received:", creation.createdOrder.orderNumber);
         return NextResponse.json(
           {
             orderNumber: creation.createdOrder.orderNumber,
+            statusCode: assignment.assigned ? "assigned" : "waiting_assignment",
             farePriceEgp: creation.farePriceEgp,
             notificationStatus: notification.status,
             notificationWarning: notification.warning,
@@ -486,10 +506,14 @@ export async function POST(request: Request) {
 
         const duplicate = await prisma.order.findFirst({
           where: { customerId: customer.id, idempotencyKey },
+          include: { status: { select: { code: true } } },
         });
         if (duplicate) {
           if (isSameOrder(duplicate, orderInput)) {
-            return NextResponse.json({ orderNumber: duplicate.orderNumber }, { status: 200 });
+            return NextResponse.json(
+              { orderNumber: duplicate.orderNumber, statusCode: duplicate.status.code },
+              { status: 200 },
+            );
           }
           return NextResponse.json(
             { error: "استخدمت هذا المفتاح لبيانات مختلفة. أعد إرسال الطلب بمفتاح جديد." },

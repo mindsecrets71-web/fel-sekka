@@ -8,6 +8,7 @@ export const CUSTOMER_ORDER_STATUS_STEPS = [
 export const ORDER_STATUS_STEPS = CUSTOMER_ORDER_STATUS_STEPS;
 export const FINAL_CUSTOMER_ORDER_STATUS_CODES = [
   "delivered",
+  "failed",
   "cancelled",
   "rejected",
 ] as const;
@@ -26,15 +27,31 @@ export function isFinalCustomerOrderStatus(
 const legacyStageIndexes: Record<string, number> = {
   reviewing: 1,
   delivering: 2,
+  courier_assigned: 1,
+  assigned: 1,
 };
 
 // ربط الحالات القديمة بالجديدة (عشان الطلبات القديمة متبوظش)
 const customerStatusAliases: Record<string, string> = {
   waiting_courier: "picking_up",
+  waiting_assignment: "received",
   courier_assigned: "picking_up",
+  assigned: "picking_up",
+  awaiting_customer: "picking_up",
+  disputed: "picking_up",
+  escalated: "picking_up",
   in_transit: "picked_up",
   reviewing: "picking_up",
   delivering: "picked_up",
+};
+
+const customerStatusLabels: Record<string, string> = {
+  waiting_assignment: "في انتظار مندوب الشحن",
+  assigned: "تم إسناد مندوب الشحن",
+  awaiting_customer: "في انتظار رد العميل",
+  failed: "تعذر إتمام التوصيل",
+  disputed: "الطلب قيد مراجعة الاعتراض",
+  escalated: "تم تصعيد الطلب للمراجعة",
 };
 
 export function getOrderStageIndex(statusCode: string) {
@@ -51,6 +68,8 @@ export function getCustomerOrderStageIndex(statusCode: string) {
 }
 
 export function getCustomerOrderStatusLabel(statusCode: string) {
+  const explicitLabel = customerStatusLabels[statusCode];
+  if (explicitLabel) return explicitLabel;
   const stageIndex = getCustomerOrderStageIndex(statusCode);
   return stageIndex < 0 ? null : CUSTOMER_ORDER_STATUS_STEPS[stageIndex].label;
 }
@@ -70,5 +89,9 @@ export function canSubmitOrderRating(statusCode: string, alreadyRated: boolean) 
 }
 
 export function canCancelCustomerOrder(statusCode: string) {
-  return statusCode === "received" || statusCode === "reviewing";
+  return (
+    statusCode === "received" ||
+    statusCode === "waiting_assignment" ||
+    statusCode === "reviewing"
+  );
 }

@@ -34,6 +34,19 @@ npm run db:seed
 
 The current seed activates Suez only and maintains its area reference prices in `Area.areaReferencePriceEgp`. New order prices use the higher reference price of the selected pickup and drop-off areas; an order cannot be created if either price is missing. Area coordinates remain `NULL` until verified coordinates are supplied. Existing governorates and areas are deactivated, not deleted.
 
+## Automatic courier dispatch
+
+Apply the additive dispatch migration and regenerate Prisma Client after reviewing the target database:
+
+```bash
+npx prisma migrate deploy
+npx prisma generate
+```
+
+The migration adds dispatch statuses, assignment/event history, and a PostgreSQL partial unique index that prevents a courier from having multiple active orders. Check for duplicate active assignments before deploying; resolve any rows returned before applying the index.
+
+Set `AUTH_INTERNAL_TOKEN` and `CRON_SECRET` to the same high-entropy value in Vercel. The Vercel Cron job calls `/api/internal/dispatch` every minute and authenticates with `Authorization: Bearer <CRON_SECRET>`. For a test database, run `npm run db:seed:courier`, sign in at `/courier/login` as `courier1`, set the courier to available, then create a test order while the courier dashboard is open so `lastSeenAt` is recent. Confirm the order is assigned and has a `DeliveryAssignment` and `OrderEvent` record before testing against production.
+
 ## Admin authentication
 
 The `/admin` pages and admin APIs require an active `Admin` row with the `admin` role. Sign in at `/admin/login` with the admin email and password; passwords are stored as bcrypt hashes. Customer Google sign-in at `/login` is unchanged. To create the initial credentials-based admin, set `INITIAL_ADMIN_EMAIL` (defaults to `admin@fel-sekka.local`) and `INITIAL_ADMIN_PASSWORD` in `.env`, then run:

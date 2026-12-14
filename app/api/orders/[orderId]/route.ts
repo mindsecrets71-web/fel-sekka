@@ -82,6 +82,19 @@ export async function PATCH(
           note: "ألغى العميل الطلب",
         },
       });
+      await transaction.orderEvent.create({
+        data: {
+          orderId: order.id,
+          type: "STATUS_CHANGED",
+          actor: "CUSTOMER",
+          actorId: access.customer.id,
+          note: "ألغى العميل الطلب.",
+        },
+      });
+      await transaction.deliveryAssignment.updateMany({
+        where: { orderId: order.id, releasedAt: null },
+        data: { releasedAt: new Date() },
+      });
       return true;
     });
 

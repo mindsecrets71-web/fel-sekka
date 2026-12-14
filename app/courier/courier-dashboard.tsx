@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
 
 type CourierProfile = {
@@ -9,7 +9,7 @@ type CourierProfile = {
   isAvailable: boolean;
 };
 
-function getErrorMessage(value: unknown) {
+function getErrorMessage(value: unknown, fallback: string) {
   if (
     typeof value === "object" &&
     value !== null &&
@@ -18,13 +18,53 @@ function getErrorMessage(value: unknown) {
   ) {
     return value.error;
   }
-  return "تعذر تحديث حالة التوفر.";
+  return fallback;
 }
 
 export default function CourierDashboard({ courier }: { courier: CourierProfile }) {
   const [isAvailable, setIsAvailable] = useState(courier.isAvailable);
   const [isUpdating, setIsUpdating] = useState(false);
   const [error, setError] = useState("");
+  const [presenceError, setPresenceError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    let controller: AbortController | null = null;
+
+    async function refreshPresence() {
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
+
+      try {
+        const response = await fetch("/api/courier/me", {
+          cache: "no-store",
+          signal: requestController.signal,
+        });
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(getErrorMessage(data, "تعذر تحديث وقت آخر ظهور."));
+        }
+        if (active) setPresenceError("");
+      } catch (presenceUpdateError) {
+        if (active && !requestController.signal.aborted) {
+          setPresenceError(
+            presenceUpdateError instanceof Error
+              ? presenceUpdateError.message
+              : "تعذر تحديث وقت آخر ظهور.",
+          );
+        }
+      }
+    }
+
+    void refreshPresence();
+    const intervalId = window.setInterval(() => void refreshPresence(), 5 * 60 * 1000);
+    return () => {
+      active = false;
+      controller?.abort();
+      window.clearInterval(intervalId);
+    };
+  }, []);
 
   async function toggleAvailability() {
     setIsUpdating(true);
@@ -39,7 +79,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       const data: unknown = await response.json().catch(() => null);
 
       if (!response.ok) {
-        throw new Error(getErrorMessage(data));
+        throw new Error(getErrorMessage(data, "تعذر تحديث حالة التوفر."));
       }
       if (
         typeof data !== "object" ||
@@ -66,6 +106,11 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
             <p className="text-sm font-bold text-teal-700">في السكة · لوحة المندوب</p>
             <h1 className="mt-2 text-3xl font-extrabold text-slate-900">{courier.fullName}</h1>
             <p className="mt-2 text-sm text-slate-500" dir="ltr">{courier.username}</p>
+            {presenceError ? (
+              <p role="status" className="mt-2 text-sm font-semibold text-amber-700">
+                {presenceError}
+              </p>
+            ) : null}
           </div>
           <button
             type="button"

@@ -13,6 +13,7 @@ import {
 
 test("recognizes terminal statuses and the database final-status flag", () => {
   assert.equal(isFinalCustomerOrderStatus("delivered"), true);
+  assert.equal(isFinalCustomerOrderStatus("failed"), true);
   assert.equal(isFinalCustomerOrderStatus("cancelled"), true);
   assert.equal(isFinalCustomerOrderStatus("rejected"), true);
   assert.equal(isFinalCustomerOrderStatus("received"), false);
@@ -21,6 +22,7 @@ test("recognizes terminal statuses and the database final-status flag", () => {
 
 test("allows cancellation only before pickup begins", () => {
   assert.equal(canCancelCustomerOrder("received"), true);
+  assert.equal(canCancelCustomerOrder("waiting_assignment"), true);
   assert.equal(canCancelCustomerOrder("reviewing"), true);
   assert.equal(canCancelCustomerOrder("picking_up"), false);
   assert.equal(canCancelCustomerOrder("picked_up"), false);
@@ -80,4 +82,13 @@ test("uses customer-facing labels for every admin workflow state", () => {
   for (const step of ORDER_STATUS_STEPS) {
     assert.equal(step.label, getCustomerOrderStatusLabel(step.code));
   }
+});
+
+test("maps dispatch statuses for customer progress and cancellation", () => {
+  assert.equal(getCustomerOrderStageIndex("waiting_assignment"), 0);
+  assert.equal(getCustomerOrderStageIndex("assigned"), 1);
+  assert.equal(getCustomerOrderStatusLabel("waiting_assignment"), "في انتظار مندوب الشحن");
+  assert.equal(getCustomerOrderStatusLabel("assigned"), "تم إسناد مندوب الشحن");
+  assert.equal(canAdvanceOrderStatus("assigned", "picked_up"), true);
+  assert.equal(canAdvanceOrderStatus("waiting_assignment", "picking_up"), false);
 });

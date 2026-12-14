@@ -15,6 +15,34 @@ const updateOrderSchema = z
   })
   .strict();
 
+const activeOrderStatusCodes = new Set([
+  "assigned",
+  "awaiting_customer",
+  "disputed",
+  "escalated",
+  "courier_assigned",
+  "picking_up",
+  "picked_up",
+  "in_transit",
+  "delivering",
+  "reviewing",
+]);
+
+function getOrderEventType(statusCode: string) {
+  switch (statusCode) {
+    case "delivered":
+      return "DELIVERED";
+    case "failed":
+      return "FAILED";
+    case "disputed":
+      return "DISPUTED";
+    case "escalated":
+      return "ESCALATED";
+    default:
+      return "STATUS_CHANGED";
+  }
+}
+
 export async function PATCH(
   request: Request,
   context: RouteContext<"/api/admin/orders/[orderId]">,
@@ -116,6 +144,21 @@ export async function PATCH(
           note: parsed.data.note || null,
         },
       });
+      await transaction.orderEvent.create({
+        data: {
+          orderId: currentOrder.id,
+          type: getOrderEventType(nextStatus.code),
+          actor: "ADMIN",
+          actorId: admin.id,
+          note: parsed.data.note || null,
+        },
+      });
+      if (!activeOrderStatusCodes.has(nextStatus.code)) {
+        await transaction.deliveryAssignment.updateMany({
+          where: { orderId: currentOrder.id, releasedAt: null },
+          data: { releasedAt: new Date() },
+        });
+      }
       return { updated: true };
     });
 

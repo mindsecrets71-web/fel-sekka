@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  canCancelCustomerOrder,
   canSubmitOrderRating,
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
@@ -137,11 +138,13 @@ function formatCustomerOrderNumber(orderNumber: string) {
 }
 
 function getStatusBadgeClass(statusCode: string) {
-  if (statusCode === "cancelled" || statusCode === "rejected") {
+  if (["cancelled", "rejected", "failed"].includes(statusCode)) {
     return "bg-red-100 text-red-700";
   }
   if (statusCode === "delivered") return "bg-emerald-100 text-emerald-700";
   if (statusCode === "received") return "bg-teal-100 text-teal-800";
+  if (statusCode === "assigned") return "bg-teal-100 text-teal-800";
+  if (statusCode === "waiting_assignment") return "bg-amber-100 text-amber-800";
   return "bg-amber-100 text-amber-800";
 }
 
@@ -392,7 +395,7 @@ function TrackOrderContent() {
 
   async function cancelActiveOrder() {
     setCancelError("");
-    if (!activeOrder || activeOrder.status.code !== "received") {
+    if (!activeOrder || !canCancelCustomerOrder(activeOrder.status.code)) {
       setCancelError("لا يمكن إلغاء الطلب بعد بدء تنفيذه.");
       return;
     }
@@ -625,7 +628,7 @@ function TrackOrderContent() {
                     </div>
                   )}
 
-                  {activeOrder.status.code === "received" && (
+                  {canCancelCustomerOrder(activeOrder.status.code) && (
                     <div className="flex justify-start border-t border-gray-100 pt-4">
                       <button
                         type="button"
@@ -860,7 +863,7 @@ function TrackOrderContent() {
         </section>
 
         <AnimatePresence>
-          {isCancelDialogOpen && activeOrder?.status.code === "received" && (
+          {isCancelDialogOpen && activeOrder && canCancelCustomerOrder(activeOrder.status.code) && (
             <motion.div
               key="cancel-dialog"
               initial={{ opacity: 0 }}
