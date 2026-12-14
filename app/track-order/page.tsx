@@ -8,11 +8,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
+  Copy,
   Clock3,
   MapPin,
   PackageCheck,
+  Scooter,
   Star,
-  Truck,
   X,
 } from "lucide-react";
 import {
@@ -58,8 +59,7 @@ type TrackedOrder = {
 
 const CUSTOMER_STEP_ICONS = [
   ClipboardCheck,
-  Truck,
-  PackageCheck,
+  Scooter,
   CheckCircle2,
 ] as const;
 
@@ -177,22 +177,13 @@ function getCustomerStatusMessage(statusCode: string) {
     case "waiting_assignment":
       return "جاري البحث عن مندوب...";
     case "assigned":
-      return "تم تعيين مندوب، في انتظار تأكيده";
+      return "بدأ المندوب استلام طلبك.";
     case "awaiting_customer":
       return "لم يتم التوصيل - في انتظار ردك";
     case "failed":
       return "لم يتم التوصيل";
     case "received":
       return "تم استلام طلبك بنجاح، وسيتواصل معك المندوب لتأكيد التفاصيل.";
-    case "picking_up":
-    case "waiting_courier":
-    case "courier_assigned":
-    case "reviewing":
-      return "جارٍ تجهيز استلام طلبك.";
-    case "picked_up":
-    case "in_transit":
-    case "delivering":
-      return "تم استلام الشحنة، وهي في طريقها إلى وجهتها.";
     case "delivered":
       return "تم توصيل طلبك بنجاح، شكرًا لاستخدامك فالسكة.";
     default:
@@ -248,7 +239,7 @@ function OrderTimeline({ activeStageIndex }: { activeStageIndex: number }) {
   return (
     <div className="px-1 pb-1 pt-3">
       <div className="relative">
-        <div className="absolute left-[12.5%] right-[12.5%] top-4 h-1 rounded-full bg-gray-100">
+        <div className="absolute left-[16.6667%] right-[16.6667%] top-4 h-1 rounded-full bg-gray-100">
           <motion.div
             className="absolute right-0 top-0 h-full rounded-full bg-teal-500"
             initial={false}
@@ -326,6 +317,10 @@ function TrackOrderContent() {
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
   const [isCancellingOrder, setIsCancellingOrder] = useState(false);
   const [cancelError, setCancelError] = useState("");
+  const [copyFeedback, setCopyFeedback] = useState<{
+    orderId: string;
+    message: string;
+  } | null>(null);
   const loadingRef = useRef(false);
 
   const fetchOrders = useCallback(async (signal?: AbortSignal) => {
@@ -365,7 +360,7 @@ function TrackOrderContent() {
     void loadOrders();
     const interval = window.setInterval(() => {
       void loadOrders();
-    }, 15000);
+    }, 5000);
 
     return () => {
       active = false;
@@ -405,6 +400,19 @@ function TrackOrderContent() {
   const activeStatusMessage = activeOrder
     ? getCustomerStatusMessage(activeOrder.status.code)
     : null;
+
+  async function copyActiveOrderNumber() {
+    if (!activeOrder) return;
+
+    try {
+      await navigator.clipboard.writeText(
+        formatCustomerOrderNumber(activeOrder.orderNumber),
+      );
+      setCopyFeedback({ orderId: activeOrder.id, message: "تم نسخ رقم الطلب" });
+    } catch {
+      setCopyFeedback({ orderId: activeOrder.id, message: "تعذر نسخ رقم الطلب" });
+    }
+  }
 
   function toggleHistoryOrder(orderNumber: string) {
     const isCurrentlyExpanded = expandedHistoryOrder?.orderNumber === orderNumber;
@@ -597,9 +605,24 @@ function TrackOrderContent() {
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <p className="text-xs font-bold text-teal-100">رقم الطلب</p>
-                      <h3 className="mt-1 text-2xl font-black tracking-wide" dir="ltr">
-                        {formatCustomerOrderNumber(activeOrder.orderNumber)}
-                      </h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <h3 className="text-2xl font-black tracking-wide" dir="ltr">
+                          {formatCustomerOrderNumber(activeOrder.orderNumber)}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => void copyActiveOrderNumber()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-xs font-bold text-white transition hover:bg-white/20"
+                        >
+                          <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                          نسخ رقم الطلب
+                        </button>
+                      </div>
+                      {copyFeedback?.orderId === activeOrder.id && (
+                        <p role="status" aria-live="polite" className="mt-1 text-xs text-teal-100">
+                          {copyFeedback.message}
+                        </p>
+                      )}
                       <p className="mt-2 text-xs text-teal-100">{formatDate(activeOrder.createdAt)}</p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -779,6 +802,13 @@ function TrackOrderContent() {
                             className="overflow-hidden"
                           >
                             <div className="space-y-3 pb-4">
+                              {order.status.code === "delivered" && (
+                                <OrderTimeline
+                                  activeStageIndex={getCustomerOrderStageIndex(
+                                    order.status.code,
+                                  )}
+                                />
+                              )}
                               <OrderRoute order={order} compact />
                               {getDeliveryReasonText(order.deliveryReport) && (
                                 <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">

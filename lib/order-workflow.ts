@@ -1,11 +1,15 @@
 export const CUSTOMER_ORDER_STATUS_STEPS = [
   { code: "received", label: "تم الطلب" },
+  { code: "assigned", label: "جاري الاستلام" },
+  { code: "delivered", label: "تم التوصيل" },
+] as const;
+
+export const ORDER_STATUS_STEPS = [
+  { code: "received", label: "تم الطلب" },
   { code: "picking_up", label: "جاري الاستلام" },
   { code: "picked_up", label: "تم الاستلام" },
   { code: "delivered", label: "تم التوصيل" },
 ] as const;
-
-export const ORDER_STATUS_STEPS = CUSTOMER_ORDER_STATUS_STEPS;
 export const COURIER_REPORT_DELAY_MS = 5 * 60 * 1000;
 export const FINAL_CUSTOMER_ORDER_STATUS_CODES = [
   "delivered",
@@ -34,21 +38,22 @@ const legacyStageIndexes: Record<string, number> = {
 
 // ربط الحالات القديمة بالجديدة (عشان الطلبات القديمة متبوظش)
 const customerStatusAliases: Record<string, string> = {
-  waiting_courier: "picking_up",
+  waiting_courier: "assigned",
   waiting_assignment: "received",
-  courier_assigned: "picking_up",
-  assigned: "picking_up",
-  awaiting_customer: "picking_up",
-  disputed: "picking_up",
-  escalated: "picking_up",
-  in_transit: "picked_up",
-  reviewing: "picking_up",
-  delivering: "picked_up",
+  picking_up: "assigned",
+  courier_assigned: "assigned",
+  assigned: "assigned",
+  awaiting_customer: "assigned",
+  disputed: "assigned",
+  escalated: "assigned",
+  in_transit: "assigned",
+  reviewing: "assigned",
+  delivering: "assigned",
 };
 
 const customerStatusLabels: Record<string, string> = {
   waiting_assignment: "جاري البحث عن مندوب...",
-  assigned: "تم تعيين مندوب، في انتظار تأكيده",
+  assigned: "جاري الاستلام",
   awaiting_customer: "لم يتم التوصيل - في انتظار ردك",
   failed: "لم يتم التوصيل",
   disputed: "الطلب قيد مراجعة الاعتراض",
