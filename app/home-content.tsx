@@ -33,14 +33,6 @@ type HomeOrder = {
 
 const serviceCards = [
   {
-    href: "/price-list",
-    title: "قائمة الأسعار",
-    description: "اعرف تكلفة مشوارك قبل الطلب",
-    image: "/icon-prices.png",
-    imageAlt: "أيقونة ثلاثية الأبعاد للأسعار",
-    tone: "from-amber-50 to-orange-50",
-  },
-  {
     href: "/track-order",
     title: "متابعة طلبك",
     description: "تابع طلبك خطوة بخطوة",
@@ -358,7 +350,7 @@ export default function HomeContent() {
               أسرع وأسهل
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
             {serviceCards.map((service, index) => (
               <motion.div
                 key={service.href}

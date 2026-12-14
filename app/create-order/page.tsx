@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowUpDown,
   CheckCircle2,
@@ -52,13 +52,6 @@ function isCustomerOrderListEntry(
     typeof value.status.code === "string" &&
     (value.status.isFinal === undefined || typeof value.status.isFinal === "boolean")
   );
-}
-
-function formatPrice(price: string) {
-  const parsedPrice = Number(price);
-  return Number.isFinite(parsedPrice)
-    ? new Intl.NumberFormat("en-EG", { maximumFractionDigits: 2 }).format(parsedPrice)
-    : price;
 }
 
 function getIdempotencyKey(fingerprint: string) {
@@ -292,8 +285,8 @@ export default function CreateOrderPage() {
                 message:
                   serverError ??
                   (response.status >= 500
-                    ? "تعذر التحقق من سعر المشوار حاليًا. حاول مرة أخرى."
-                    : "تعذر تحميل سعر المشوار. حاول مرة أخرى."),
+                    ? "تعذر التحقق من تفاصيل الرحلة حاليًا. حاول مرة أخرى."
+                    : "تعذر تجهيز بيانات الرحلة. حاول مرة أخرى."),
               });
             }
             return;
@@ -317,7 +310,7 @@ export default function CreateOrderPage() {
           const message =
             isRecord(result) && typeof result.message === "string"
               ? result.message
-              : "سعر المشوار غير متاح حاليًا.";
+              : "تعذر إكمال الطلب بهذه المناطق حاليًا.";
           if (!controller.signal.aborted) {
             setFareQuote({ pairKey, status: "unavailable", message });
           }
@@ -597,7 +590,7 @@ export default function CreateOrderPage() {
       setFormError(
         currentFareQuote?.status === "unavailable"
           ? currentFareQuote.message
-          : "جارٍ التحقق من سعر المشوار.",
+          : "جارٍ تجهيز بيانات الرحلة.",
       );
       return;
     }
@@ -974,58 +967,6 @@ export default function CreateOrderPage() {
             </label>
           </motion.section>
 
-          <AnimatePresence initial={false} mode="wait">
-            {hasBothAreas && farePairKey !== null && (
-              <motion.section
-                key={farePairKey}
-                initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                transition={{ duration: 0.2 }}
-                aria-live="polite"
-                className="overflow-hidden rounded-2xl bg-gradient-to-br from-teal-600 to-teal-700 p-5 text-white shadow-lg shadow-teal-900/10 sm:p-6"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-bold text-teal-50">سعر المشوار</p>
-                    <p className="mt-1 text-xs text-teal-100">
-                      من: {pickupArea?.nameAr} <span className="px-1">←</span> إلى:{" "}
-                      {dropoffArea?.nameAr}
-                    </p>
-                  </div>
-                  <span className="rounded-xl bg-white/15 p-2.5">
-                    <PackageCheck aria-hidden="true" className="h-5 w-5" />
-                  </span>
-                </div>
-
-                {currentFareQuote?.status === "available" ? (
-                  <motion.div
-                    key={currentFareQuote.priceEgp}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="mt-4 flex items-baseline gap-2"
-                  >
-                    <span className="text-4xl font-black tracking-tight sm:text-5xl">
-                      {formatPrice(currentFareQuote.priceEgp)}
-                    </span>
-                    <span className="text-sm font-semibold text-teal-100">جنيه</span>
-                  </motion.div>
-                ) : currentFareQuote?.status === "unavailable" ? (
-                  <p role="status" className="mt-4 rounded-xl bg-white/10 p-3 text-sm font-semibold">
-                    {currentFareQuote.message}
-                  </p>
-                ) : (
-                  <div role="status" className="mt-4 flex items-center gap-3">
-                    <div className="h-10 w-32 animate-pulse rounded-lg bg-white/20" />
-                    <span className="text-xs font-medium text-teal-100">
-                      جارٍ التحقق من السعر...
-                    </span>
-                  </div>
-                )}
-              </motion.section>
-            )}
-          </AnimatePresence>
-
           <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
             <label
               htmlFor="order-details"
@@ -1061,7 +1002,7 @@ export default function CreateOrderPage() {
 
           <div className="flex items-center justify-center gap-2 py-1 text-xs text-gray-500">
             <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-emerald-600" />
-            يتم تأكيد السعر قبل حفظ الطلب
+            راجع بيانات الاستلام والتسليم قبل إرسال الطلب
           </div>
         </form>
       </div>
@@ -1091,9 +1032,13 @@ export default function CreateOrderPage() {
             )}
           </button>
           <p className="mt-2 text-center text-[11px] text-gray-400">
-            {currentFareQuote?.status === "available"
-              ? `الإجمالي: ${formatPrice(currentFareQuote.priceEgp)} جنيه`
-              : "اختر المنطقتين لعرض السعر"}
+            {!hasBothAreas
+              ? "اختر منطقتي الاستلام والتسليم لإكمال الطلب"
+              : currentFareQuote?.status === "available"
+                ? "يمكنك إرسال الطلب الآن"
+                : currentFareQuote?.status === "unavailable"
+                  ? "لا يمكن إنشاء الطلب بهذه المناطق حاليًا"
+                  : "جارٍ تجهيز بيانات الرحلة..."}
           </p>
         </div>
       </div>

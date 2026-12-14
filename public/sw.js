@@ -1,4 +1,4 @@
-const CACHE_NAME = "fel-sekka-pwa-v2";
+const CACHE_NAME = "fel-sekka-pwa-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -39,7 +39,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    const publicPages = new Set(["/", "/areas", "/price-list"]);
+    const publicPages = new Set(["/", "/areas"]);
     if (!publicPages.has(url.pathname)) return;
 
     event.respondWith(
