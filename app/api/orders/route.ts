@@ -4,7 +4,6 @@ import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { assignOrderToCourier } from "@/lib/dispatch";
 import { getApprovedAreaFare } from "@/lib/approved-area-fares";
 import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { createOrderSchema, isValidCustomerPhone } from "@/lib/order-validation";
@@ -482,18 +481,12 @@ export async function POST(request: Request) {
           creation.createdOrder.id,
           "received",
         );
-        let assignment = { assigned: false };
-        try {
-          assignment = await assignOrderToCourier(creation.createdOrder.id);
-        } catch (error) {
-          console.error("Could not dispatch newly created customer order:", error);
-        }
 
         console.info("New delivery order received:", creation.createdOrder.orderNumber);
         return NextResponse.json(
           {
             orderNumber: creation.createdOrder.orderNumber,
-            statusCode: assignment.assigned ? "assigned" : "waiting_assignment",
+            statusCode: "waiting_assignment",
             farePriceEgp: creation.farePriceEgp,
             notificationStatus: notification.status,
             notificationWarning: notification.warning,

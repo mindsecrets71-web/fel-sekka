@@ -261,20 +261,3 @@ export async function assignOrderToCourier(orderId: string): Promise<DispatchRes
 
   return persistWaitingAssignment(orderId);
 }
-
-export async function retryWaitingAssignments(): Promise<number> {
-  const orders = await prisma.order.findMany({
-    where: { status: { is: { code: "waiting_assignment" } } },
-    select: { id: true },
-    orderBy: { createdAt: "asc" },
-    take: 100,
-  });
-
-  let assignedCount = 0;
-  for (const order of orders) {
-    const result = await assignOrderToCourier(order.id);
-    if (result.assigned) assignedCount += 1;
-  }
-
-  return assignedCount;
-}

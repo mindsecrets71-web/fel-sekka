@@ -5,7 +5,6 @@ import { z } from "zod";
 import { getApprovedAreaFare } from "@/lib/approved-area-fares";
 import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { prisma } from "@/lib/db";
-import { assignOrderToCourier } from "@/lib/dispatch";
 import { isValidCustomerPhone } from "@/lib/order-validation";
 import { recordOrderNotification } from "@/lib/order-notifications";
 
@@ -301,16 +300,10 @@ export async function POST(request: Request) {
         }
 
         const notification = await recordOrderNotification(result.id, "received");
-        let assignment = { assigned: false };
-        try {
-          assignment = await assignOrderToCourier(result.id);
-        } catch (error) {
-          console.error("Could not dispatch newly created merchant order:", error);
-        }
         return NextResponse.json(
           {
             orderNumber: result.orderNumber,
-            statusCode: assignment.assigned ? "assigned" : "waiting_assignment",
+            statusCode: "waiting_assignment",
             farePriceEgp: result.farePriceEgp,
             notificationStatus: notification.status,
             notificationWarning: notification.warning,

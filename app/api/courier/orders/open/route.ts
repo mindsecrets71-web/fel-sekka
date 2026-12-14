@@ -1,0 +1,89 @@
+import { NextResponse } from "next/server";
+import { getActiveCourierAccess } from "@/lib/courier-session";
+import { ACTIVE_COURIER_ORDER_STATUS_CODES } from "@/lib/dispatch";
+import { prisma } from "@/lib/db";
+
+export async function GET() {
+  try {
+    const access = await getActiveCourierAccess();
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
+
+    if (!access.courier.isAvailable) {
+      return NextResponse.json(
+        { orders: [] },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    const activeOrder = await prisma.order.findFirst({
+      where: {
+        courierId: access.courier.id,
+        status: { is: { code: { in: [...ACTIVE_COURIER_ORDER_STATUS_CODES] } } },
+      },
+      select: { id: true },
+    });
+    if (activeOrder) {
+      return NextResponse.json(
+        { orders: [] },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    const orders = await prisma.order.findMany({
+      where: {
+        courierId: null,
+        status: { is: { code: "waiting_assignment" } },
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        details: true,
+        customerPhone: true,
+        pickupGovernorateName: true,
+        pickupAreaName: true,
+        pickupAddress: true,
+        dropoffGovernorateName: true,
+        dropoffAreaName: true,
+        dropoffAddress: true,
+        farePriceEgp: true,
+        customer: { select: { fullName: true, phone: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+
+    return NextResponse.json(
+      {
+        orders: orders.map((order) => ({
+          id: order.id,
+          orderNumber: order.orderNumber,
+          customer: {
+            name: order.customer.fullName,
+            phone: order.customerPhone ?? order.customer.phone,
+          },
+          pickupAddress: [
+            order.pickupAddress,
+            order.pickupAreaName,
+            order.pickupGovernorateName,
+          ]
+            .filter(Boolean)
+            .join("، "),
+          dropoffAddress: [
+            order.dropoffAddress,
+            order.dropoffAreaName,
+            order.dropoffGovernorateName,
+          ]
+            .filter(Boolean)
+            .join("، "),
+          details: order.details,
+          amountEgp: order.farePriceEgp?.toString() ?? null,
+        })),
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    console.error("Failed to load open courier orders:", error);
+    return NextResponse.json({ error: "تعذر تحميل الطلبات المتاحة." }, { status: 500 });
+  }
+}

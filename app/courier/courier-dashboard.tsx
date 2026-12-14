@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
 
 type CourierProfile = {
@@ -8,6 +8,71 @@ type CourierProfile = {
   username: string;
   isAvailable: boolean;
 };
+
+type CourierOrder = {
+  id: string;
+  orderNumber: string;
+  customer: { name: string; phone: string };
+  pickupAddress: string;
+  dropoffAddress: string;
+  details: string | null;
+  amountEgp: string | null;
+};
+
+type ActiveCourierOrder = CourierOrder & {
+  assignedAt: string | null;
+  status: { code: string; nameAr: string };
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseCourierOrder(value: unknown): CourierOrder | null {
+  if (!isRecord(value) || !isRecord(value.customer)) return null;
+  if (
+    typeof value.id !== "string" ||
+    typeof value.orderNumber !== "string" ||
+    typeof value.customer.name !== "string" ||
+    typeof value.customer.phone !== "string" ||
+    typeof value.pickupAddress !== "string" ||
+    typeof value.dropoffAddress !== "string" ||
+    !(typeof value.details === "string" || value.details === null) ||
+    !(typeof value.amountEgp === "string" || value.amountEgp === null)
+  ) {
+    return null;
+  }
+
+  return {
+    id: value.id,
+    orderNumber: value.orderNumber,
+    customer: { name: value.customer.name, phone: value.customer.phone },
+    pickupAddress: value.pickupAddress,
+    dropoffAddress: value.dropoffAddress,
+    details: value.details,
+    amountEgp: value.amountEgp,
+  };
+}
+
+function parseActiveCourierOrder(value: unknown): ActiveCourierOrder | null {
+  const order = parseCourierOrder(value);
+  if (
+    !order ||
+    !isRecord(value) ||
+    !(typeof value.assignedAt === "string" || value.assignedAt === null) ||
+    !isRecord(value.status) ||
+    typeof value.status.code !== "string" ||
+    typeof value.status.nameAr !== "string"
+  ) {
+    return null;
+  }
+
+  return {
+    ...order,
+    assignedAt: value.assignedAt,
+    status: { code: value.status.code, nameAr: value.status.nameAr },
+  };
+}
 
 function getErrorMessage(value: unknown, fallback: string) {
   if (
@@ -26,6 +91,64 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [isUpdating, setIsUpdating] = useState(false);
   const [error, setError] = useState("");
   const [presenceError, setPresenceError] = useState("");
+  const [openOrders, setOpenOrders] = useState<CourierOrder[]>([]);
+  const [activeOrder, setActiveOrder] = useState<ActiveCourierOrder | null>(null);
+  const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  const [ordersError, setOrdersError] = useState("");
+  const [acceptingOrderId, setAcceptingOrderId] = useState<string | null>(null);
+
+  const refreshOrders = useCallback(async () => {
+    try {
+      const [activeResponse, openResponse] = await Promise.all([
+        fetch("/api/courier/orders?view=active", { cache: "no-store" }),
+        fetch("/api/courier/orders/open", { cache: "no-store" }),
+      ]);
+      const [activeData, openData]: [unknown, unknown] = await Promise.all([
+        activeResponse.json().catch(() => null),
+        openResponse.json().catch(() => null),
+      ]);
+
+      if (!activeResponse.ok) {
+        throw new Error(getErrorMessage(activeData, "تعذر تحميل الطلب النشط."));
+      }
+      if (!openResponse.ok) {
+        throw new Error(getErrorMessage(openData, "تعذر تحميل الطلبات المتاحة."));
+      }
+      if (
+        !isRecord(activeData) ||
+        !("order" in activeData) ||
+        !isRecord(openData) ||
+        !Array.isArray(openData.orders)
+      ) {
+        throw new Error("استجابة الطلبات غير صالحة.");
+      }
+
+      const nextActiveOrder =
+        activeData.order === null ? null : parseActiveCourierOrder(activeData.order);
+      const nextOpenOrders = openData.orders.map(parseCourierOrder);
+      if (
+        (activeData.order !== null && !nextActiveOrder) ||
+        nextOpenOrders.some((order) => order === null)
+      ) {
+        throw new Error("استجابة الطلبات غير صالحة.");
+      }
+
+      setActiveOrder(nextActiveOrder);
+      const validOpenOrders = nextOpenOrders.filter(
+        (order): order is CourierOrder => order !== null,
+      );
+      setOpenOrders(nextActiveOrder ? [] : validOpenOrders);
+      setOrdersError("");
+    } catch (loadError) {
+      setActiveOrder(null);
+      setOpenOrders([]);
+      setOrdersError(
+        loadError instanceof Error ? loadError.message : "تعذر تحميل الطلبات.",
+      );
+    } finally {
+      setIsLoadingOrders(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -66,6 +189,15 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     };
   }, []);
 
+  useEffect(() => {
+    const initialTimeoutId = window.setTimeout(() => void refreshOrders(), 0);
+    const intervalId = window.setInterval(() => void refreshOrders(), 10_000);
+    return () => {
+      window.clearTimeout(initialTimeoutId);
+      window.clearInterval(intervalId);
+    };
+  }, [refreshOrders]);
+
   async function toggleAvailability() {
     setIsUpdating(true);
     setError("");
@@ -91,6 +223,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       }
 
       setIsAvailable(data.isAvailable);
+      void refreshOrders();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "تعذر تحديث حالة التوفر.");
     } finally {
@@ -139,6 +272,92 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
           </button>
           {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{error}</p> : null}
         </div>
+
+        {activeOrder ? (
+          <div className="mt-8">
+            <h2 className="text-xl font-extrabold text-slate-900">طلبك النشط</h2>
+            <article className="mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-extrabold text-slate-900">طلب رقم {activeOrder.orderNumber}</h3>
+                <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-teal-800">
+                  {activeOrder.status.nameAr}
+                </span>
+              </div>
+              <dl className="mt-4 space-y-3 text-sm text-slate-700">
+                <div><dt className="font-bold">اسم العميل</dt><dd>{activeOrder.customer.name}</dd></div>
+                <div><dt className="font-bold">رقم الهاتف</dt><dd dir="ltr" className="text-right">{activeOrder.customer.phone}</dd></div>
+                <div><dt className="font-bold">مكان الاستلام</dt><dd>{activeOrder.pickupAddress}</dd></div>
+                <div><dt className="font-bold">مكان التسليم</dt><dd>{activeOrder.dropoffAddress}</dd></div>
+                <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
+                <div><dt className="font-bold">المبلغ</dt><dd>{activeOrder.amountEgp ?? "غير محدد"} جنيه</dd></div>
+              </dl>
+            </article>
+          </div>
+        ) : !isAvailable ? (
+          <p className="mt-8 rounded-2xl bg-amber-50 p-5 text-center font-bold text-amber-800">
+            فعّل التوفر لاستلام الطلبات
+          </p>
+        ) : (
+          <section className="mt-8">
+            <h2 className="text-xl font-extrabold text-slate-900">الطلبات المتاحة</h2>
+            {ordersError ? (
+              <p role="alert" className="mt-4 text-sm font-semibold text-red-700">{ordersError}</p>
+            ) : isLoadingOrders ? (
+              <p className="mt-4 text-sm text-slate-500">جارٍ تحميل الطلبات...</p>
+            ) : openOrders.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">لا توجد طلبات متاحة حاليًا.</p>
+            ) : (
+              <div className="mt-4 space-y-4">
+                {openOrders.map((order) => (
+                  <article key={order.id} className="rounded-2xl border border-slate-200 p-5">
+                    <h3 className="font-extrabold text-slate-900">طلب رقم {order.orderNumber}</h3>
+                    <dl className="mt-4 space-y-3 text-sm text-slate-700">
+                      <div><dt className="font-bold">اسم العميل</dt><dd>{order.customer.name}</dd></div>
+                      <div><dt className="font-bold">رقم الهاتف</dt><dd dir="ltr" className="text-right">{order.customer.phone}</dd></div>
+                      <div><dt className="font-bold">مكان الاستلام</dt><dd>{order.pickupAddress}</dd></div>
+                      <div><dt className="font-bold">مكان التسليم</dt><dd>{order.dropoffAddress}</dd></div>
+                      <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{order.details || "لا توجد تفاصيل إضافية."}</dd></div>
+                      <div><dt className="font-bold">المبلغ</dt><dd>{order.amountEgp ?? "غير محدد"} جنيه</dd></div>
+                    </dl>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setAcceptingOrderId(order.id);
+                        setOrdersError("");
+                        try {
+                          const response = await fetch(
+                            `/api/courier/orders/${encodeURIComponent(order.id)}/accept`,
+                            { method: "POST" },
+                          );
+                          const data: unknown = await response.json().catch(() => null);
+                          if (!response.ok) {
+                            throw new Error(getErrorMessage(data, "تعذر قبول الطلب."));
+                          }
+                          await refreshOrders();
+                        } catch (acceptError) {
+                          const message =
+                            acceptError instanceof Error
+                              ? acceptError.message
+                              : "تعذر قبول الطلب.";
+                          await refreshOrders();
+                          setOrdersError(
+                            message,
+                          );
+                        } finally {
+                          setAcceptingOrderId(null);
+                        }
+                      }}
+                      disabled={acceptingOrderId !== null}
+                      className="mt-5 min-h-12 w-full rounded-xl bg-teal-700 px-5 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {acceptingOrderId === order.id ? "جارٍ قبول الطلب..." : "قبول الطلب"}
+                    </button>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </section>
     </main>
   );

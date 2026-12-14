@@ -34,18 +34,18 @@ npm run db:seed
 
 The current seed activates Suez only and maintains its area reference prices in `Area.areaReferencePriceEgp`. New order prices use the higher reference price of the selected pickup and drop-off areas; an order cannot be created if either price is missing. Area coordinates remain `NULL` until verified coordinates are supplied. Existing governorates and areas are deactivated, not deleted.
 
-## Automatic courier dispatch
+## Open courier orders
 
-Apply the additive dispatch migration and regenerate Prisma Client after reviewing the target database:
+The dispatch migration adds the assignment history and PostgreSQL partial unique index that prevents a courier from having multiple active orders. Deploy the migration and regenerate Prisma Client after reviewing the target database:
 
 ```bash
 npx prisma migrate deploy
 npx prisma generate
 ```
 
-The migration adds dispatch statuses, assignment/event history, and a PostgreSQL partial unique index that prevents a courier from having multiple active orders. Check for duplicate active assignments before deploying; resolve any rows returned before applying the index.
+Check for duplicate active assignments before deploying; resolve any rows returned before applying the index. New orders remain in `waiting_assignment` until an available courier accepts one from `/courier`. The dashboard polls open orders every 10 seconds; no Cron configuration or additional migration is needed for this flow.
 
-Set `AUTH_INTERNAL_TOKEN` and `CRON_SECRET` to the same high-entropy value in Vercel. The Vercel Cron job calls `/api/internal/dispatch` every minute and authenticates with `Authorization: Bearer <CRON_SECRET>`. For a test database, run `npm run db:seed:courier`, sign in at `/courier/login` as `courier1`, set the courier to available, then create a test order while the courier dashboard is open so `lastSeenAt` is recent. Confirm the order is assigned and has a `DeliveryAssignment` and `OrderEvent` record before testing against production.
+For a test database, run `npm run db:seed:courier`, sign in at `/courier/login` as `courier1`, set the courier to available, and create a test order. Accept it from the dashboard, then confirm the order has the courier assignment, a `DeliveryAssignment`, and an `ASSIGNED` `OrderEvent` with actor `COURIER`.
 
 ## Admin authentication
 
