@@ -19,7 +19,6 @@ export async function getCourierActiveOrder(courierId: string) {
       dropoffGovernorateName: true,
       dropoffAreaName: true,
       dropoffAddress: true,
-      farePriceEgp: true,
       assignments: {
         where: { courierId },
         select: { assignedAt: true },
@@ -59,7 +58,6 @@ export async function getCourierActiveOrder(courierId: string) {
           .filter(Boolean)
           .join("، "),
         details: order.details,
-        amountEgp: order.farePriceEgp?.toString() ?? null,
       }
     : null;
 }

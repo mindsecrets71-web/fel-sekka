@@ -17,7 +17,6 @@ type CourierOrder = {
   pickupAddress: string;
   dropoffAddress: string;
   details: string | null;
-  amountEgp: string | null;
 };
 
 type ActiveCourierOrder = CourierOrder & {
@@ -53,8 +52,7 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     typeof value.customer.phone !== "string" ||
     typeof value.pickupAddress !== "string" ||
     typeof value.dropoffAddress !== "string" ||
-    !(typeof value.details === "string" || value.details === null) ||
-    !(typeof value.amountEgp === "string" || value.amountEgp === null)
+    !(typeof value.details === "string" || value.details === null)
   ) {
     return null;
   }
@@ -66,7 +64,6 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     pickupAddress: value.pickupAddress,
     dropoffAddress: value.dropoffAddress,
     details: value.details,
-    amountEgp: value.amountEgp,
   };
 }
 
@@ -438,7 +435,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 <div><dt className="font-bold">مكان الاستلام</dt><dd>{activeOrder.pickupAddress}</dd></div>
                 <div><dt className="font-bold">مكان التسليم</dt><dd>{activeOrder.dropoffAddress}</dd></div>
                 <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
-                <div><dt className="font-bold">المبلغ</dt><dd>{activeOrder.amountEgp ?? "غير محدد"} جنيه</dd></div>
               </dl>
               <a
                 href={`tel:${activeOrder.customer.phone.replace(/[^\d+]/g, "")}`}
@@ -604,7 +600,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                       <div><dt className="font-bold">مكان الاستلام</dt><dd>{order.pickupAddress}</dd></div>
                       <div><dt className="font-bold">مكان التسليم</dt><dd>{order.dropoffAddress}</dd></div>
                       <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{order.details || "لا توجد تفاصيل إضافية."}</dd></div>
-                      <div><dt className="font-bold">المبلغ</dt><dd>{order.amountEgp ?? "غير محدد"} جنيه</dd></div>
                     </dl>
                     <button
                       type="button"

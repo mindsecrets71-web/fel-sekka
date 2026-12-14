@@ -47,7 +47,6 @@ export async function GET() {
         dropoffGovernorateName: true,
         dropoffAreaName: true,
         dropoffAddress: true,
-        farePriceEgp: true,
         customer: { select: { fullName: true, phone: true } },
       },
       orderBy: { createdAt: "asc" },
@@ -77,7 +76,6 @@ export async function GET() {
             .filter(Boolean)
             .join("، "),
           details: order.details,
-          amountEgp: order.farePriceEgp?.toString() ?? null,
         })),
       },
       { headers: { "Cache-Control": "no-store" } },
