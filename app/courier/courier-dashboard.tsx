@@ -96,6 +96,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [acceptingOrderId, setAcceptingOrderId] = useState<string | null>(null);
+  const [phoneCopyMessage, setPhoneCopyMessage] = useState("");
 
   const refreshOrders = useCallback(async () => {
     try {
@@ -140,7 +141,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       setOpenOrders(nextActiveOrder ? [] : validOpenOrders);
       setOrdersError("");
     } catch (loadError) {
-      setActiveOrder(null);
       setOpenOrders([]);
       setOrdersError(
         loadError instanceof Error ? loadError.message : "تعذر تحميل الطلبات.",
@@ -231,6 +231,16 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     }
   }
 
+  async function copyCustomerPhone() {
+    try {
+      if (!activeOrder) return;
+      await navigator.clipboard.writeText(activeOrder.customer.phone);
+      setPhoneCopyMessage("تم نسخ الرقم.");
+    } catch {
+      setPhoneCopyMessage("تعذر نسخ الرقم من هذا المتصفح.");
+    }
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10" dir="rtl">
       <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 shadow-lg">
@@ -285,12 +295,33 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
               </div>
               <dl className="mt-4 space-y-3 text-sm text-slate-700">
                 <div><dt className="font-bold">اسم العميل</dt><dd>{activeOrder.customer.name}</dd></div>
-                <div><dt className="font-bold">رقم الهاتف</dt><dd dir="ltr" className="text-right">{activeOrder.customer.phone}</dd></div>
+                <div>
+                  <dt className="font-bold">رقم الهاتف</dt>
+                  <dd dir="ltr" className="mt-1 text-right text-xl font-extrabold text-slate-900">
+                    {activeOrder.customer.phone}
+                  </dd>
+                </div>
                 <div><dt className="font-bold">مكان الاستلام</dt><dd>{activeOrder.pickupAddress}</dd></div>
                 <div><dt className="font-bold">مكان التسليم</dt><dd>{activeOrder.dropoffAddress}</dd></div>
                 <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
                 <div><dt className="font-bold">المبلغ</dt><dd>{activeOrder.amountEgp ?? "غير محدد"} جنيه</dd></div>
               </dl>
+              <a
+                href={`tel:${activeOrder.customer.phone.replace(/[^\d+]/g, "")}`}
+                className="mt-5 flex min-h-14 w-full items-center justify-center rounded-xl bg-teal-700 px-5 text-lg font-extrabold text-white transition hover:bg-teal-800"
+              >
+                اتصل بالعميل
+              </a>
+              <button
+                type="button"
+                onClick={copyCustomerPhone}
+                className="mt-2 min-h-10 rounded-lg border border-slate-300 px-4 text-sm font-bold text-slate-700 transition hover:bg-white"
+              >
+                نسخ الرقم
+              </button>
+              {phoneCopyMessage ? (
+                <p role="status" className="mt-2 text-sm text-slate-600">{phoneCopyMessage}</p>
+              ) : null}
             </article>
           </div>
         ) : !isAvailable ? (
@@ -333,7 +364,18 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                           if (!response.ok) {
                             throw new Error(getErrorMessage(data, "تعذر قبول الطلب."));
                           }
-                          await refreshOrders();
+                          setActiveOrder({
+                            ...order,
+                            assignedAt: new Date().toISOString(),
+                            status: {
+                              code: "assigned",
+                              nameAr: "تم إسناد مندوب الشحن",
+                            },
+                          });
+                          setOpenOrders((currentOrders) =>
+                            currentOrders.filter((currentOrder) => currentOrder.id !== order.id),
+                          );
+                          void refreshOrders();
                         } catch (acceptError) {
                           const message =
                             acceptError instanceof Error
