@@ -6,7 +6,8 @@ declare module "next-auth" {
     fullName?: string | null;
     governorate?: string | null;
     phone?: string | null;
-    role?: "admin" | "customer";
+    courierId?: string;
+    role?: "admin" | "customer" | "courier";
   }
 
   interface Session {
@@ -15,7 +16,14 @@ declare module "next-auth" {
       fullName?: string | null;
       governorate?: string | null;
       phone?: string | null;
-      role?: "admin" | "customer";
+      courierId?: string;
+      role?: "admin" | "customer" | "courier";
     } & DefaultSession["user"];
+  }
+}
+
+declare module "next-auth/jwt" {
+  interface JWT {
+    role?: "admin" | "customer" | "courier";
   }
 }

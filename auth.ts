@@ -53,6 +53,34 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return { id: admin.id, name: admin.email, email: admin.email, role: "admin" };
       },
     }),
+    Credentials({
+      id: "courier-credentials",
+      name: "Courier credentials",
+      credentials: {
+        username: {},
+        password: {},
+      },
+      async authorize(credentials) {
+        const username = typeof credentials.username === "string" ? credentials.username.trim() : "";
+        const password = typeof credentials.password === "string" ? credentials.password : "";
+        if (!username || !password) return null;
+
+        const courier = await prisma.courier.findFirst({
+          where: { username, isActive: true },
+          select: { id: true, username: true, fullName: true, passwordHash: true },
+        });
+        if (!courier?.passwordHash || !(await bcrypt.compare(password, courier.passwordHash))) {
+          return null;
+        }
+
+        return {
+          id: courier.id,
+          name: courier.fullName,
+          role: "courier",
+          courierId: courier.id,
+        };
+      },
+    }),
   ],
   callbacks: {
     async signIn({ user, account }) {
@@ -61,6 +89,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email: user.email,
           provider: account?.provider,
         });
+
+        if (account?.provider === "courier-credentials") {
+          if (!user.id) return false;
+          const courier = await prisma.courier.findFirst({
+            where: { id: user.id, isActive: true },
+            select: { id: true },
+          });
+          return Boolean(courier);
+        }
 
         if (!user.email) return false;
 
@@ -96,7 +133,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return false;
       }
     },
-    async session({ session }) {
+    async jwt({ token, user }) {
+      if (user) {
+        if (user.role === "courier") {
+          token.role = "courier";
+          token.sub = user.id;
+        } else {
+          delete token.role;
+        }
+      }
+      return token;
+    },
+    async session({ session, token }) {
+      if (token.role === "courier" && token.sub) {
+        session.user.id = token.sub;
+        session.user.courierId = token.sub;
+        session.user.role = "courier";
+        return session;
+      }
+
       if (session.user?.email) {
         const admin = await findAdminByEmail(session.user.email);
         if (admin) {

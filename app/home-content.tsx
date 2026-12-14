@@ -274,6 +274,13 @@ export default function HomeContent() {
           <span aria-hidden="true" className="absolute bottom-4 right-5 h-1 w-12 rounded-full bg-orange-300 sm:right-9" />
         </motion.section>
 
+        <Link
+          href="/courier/login"
+          className="flex min-h-12 items-center justify-center rounded-xl border border-teal-200 bg-white px-5 text-sm font-bold text-teal-800 shadow-sm transition hover:border-teal-400 hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-100"
+        >
+          مندوب الشحن
+        </Link>
+
         {isCustomer && (
           <section aria-labelledby="home-active-order-heading">
             {isLoadingOrder ? (

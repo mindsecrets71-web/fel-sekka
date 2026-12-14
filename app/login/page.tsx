@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { signIn } from "next-auth/react";
+import Link from "next/link";
 
 export default function LoginPage() {
   return (
@@ -85,6 +86,13 @@ export default function LoginPage() {
               />
             </svg>
           </motion.button>
+
+          <Link
+            href="/courier/login"
+            className="mt-4 flex min-h-12 w-full items-center justify-center rounded-2xl border border-teal-200 bg-teal-50 px-5 text-sm font-bold text-teal-800 transition hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-100"
+          >
+            مندوب الشحن
+          </Link>
 
           <p className="mt-7 text-xs leading-6 text-gray-400">
             بالمتابعة، أنت توافق على شروط الاستخدام وسياسة الخصوصية.
