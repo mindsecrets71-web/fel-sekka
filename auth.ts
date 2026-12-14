@@ -24,10 +24,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
   providers: [
-    Google({
-      // هذا هو السطر السحري اللي هيعطل فحص PKCE لـ Google
-      checks: ["none"],
-    }),
+    Google(),
     Credentials({
       credentials: {
         email: {},
@@ -56,29 +53,45 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   callbacks: {
     async signIn({ user, account }) {
-      if (!user.email) return false;
-
-      if (account?.provider === "credentials") {
-        const admin = await findAdminByEmail(user.email);
-        return Boolean(admin?.isActive);
-      }
-
-      const admin = await findAdminByEmail(user.email);
-      if (admin) return admin.isActive;
-
-      const existingUser = await prisma.customer.findUnique({
-        where: { email: user.email },
-      });
-
-      if (!existingUser) {
-        await prisma.customer.create({
-          data: {
-            email: user.email,
-            fullName: user.name || null,
-          },
+      try {
+        console.log("[signIn] attempt:", {
+          email: user.email,
+          provider: account?.provider,
         });
+
+        if (!user.email) return false;
+
+        if (account?.provider === "credentials") {
+          const admin = await findAdminByEmail(user.email);
+          return Boolean(admin?.isActive);
+        }
+
+        const admin = await findAdminByEmail(user.email);
+        if (admin) {
+          console.log("[signIn] admin found, isActive:", admin.isActive);
+          return admin.isActive;
+        }
+
+        const existingUser = await prisma.customer.findUnique({
+          where: { email: user.email },
+        });
+
+        if (!existingUser) {
+          console.log("[signIn] creating new customer:", user.email);
+          await prisma.customer.create({
+            data: {
+              email: user.email,
+              fullName: user.name || null,
+            },
+          });
+        }
+
+        console.log("[signIn] success:", user.email);
+        return true;
+      } catch (err) {
+        console.error("[signIn] ERROR:", err);
+        return false;
       }
-      return true;
     },
     async session({ session }) {
       if (session.user?.email) {
