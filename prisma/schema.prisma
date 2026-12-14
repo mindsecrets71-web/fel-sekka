@@ -128,19 +128,20 @@ model AreaFareRevision {
 }
 
 model Courier {
-  createdAt         DateTime                    @default(now())
-  fullName          String
-  id                String                      @id @default(uuid())
-  isActive          Boolean                     @default(true)
-  isAvailable       Boolean                     @default(false)
-  lastSeenAt        DateTime?
-  passwordHash      String?
-  phone             String                      @unique
-  username          String                      @unique
+  createdAt          DateTime                   @default(now())
+  fullName           String
+  id                 String                     @id @default(uuid())
+  isActive           Boolean                    @default(true)
+  isAvailable        Boolean                    @default(false)
+  lastSeenAt         DateTime?
+  passwordHash       String?
+  phone              String                     @unique
+  username           String                     @unique
   availabilityEvents CourierAvailabilityEvent[]
   assignments        DeliveryAssignment[]
-  orders            Order[]
-  ratings           Rating[]
+  deliveryReports    DeliveryReport[]
+  orders             Order[]
+  ratings            Rating[]
 }
 
 model CourierAvailabilityEvent {
@@ -184,7 +185,9 @@ model Order {
   assignedAt             DateTime?
   createdAt              DateTime                 @default(now())
   customerId             String
+  courierReportedAt      DateTime?
   details                String?
+  disputeWindowEndsAt    DateTime?
   dropoffAreaName        String?
   dropoffGovernorateName String
   dropoffLat             Decimal?                 @db.Decimal(10, 7)
@@ -216,6 +219,7 @@ model Order {
   notificationEvents     OrderNotificationEvent[]
   history                OrderStatusHistory[]
   assignments            DeliveryAssignment[]
+  deliveryReports        DeliveryReport[]
   events                 OrderEvent[]
   rating                 Rating?
 
@@ -241,6 +245,22 @@ model DeliveryAssignment {
 
   @@index([orderId])
   @@index([courierId, assignedAt])
+}
+
+model DeliveryReport {
+  id         String   @id @default(cuid())
+  orderId    String
+  courierId  String
+  actor      String
+  result     String
+  reasonCode String?
+  notes      String?
+  createdAt  DateTime @default(now())
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  courier    Courier  @relation(fields: [courierId], references: [id])
+
+  @@index([orderId])
+  @@index([courierId, createdAt])
 }
 
 model OrderEvent {

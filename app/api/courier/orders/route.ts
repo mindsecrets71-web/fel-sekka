@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getActiveCourierAccess } from "@/lib/courier-session";
-import { ACTIVE_COURIER_ORDER_STATUS_CODES } from "@/lib/dispatch";
-import { prisma } from "@/lib/db";
+import { getCourierActiveOrder } from "@/lib/courier-active-order";
 
 export async function GET(request: Request) {
   try {
@@ -15,61 +14,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "قيمة العرض غير مدعومة." }, { status: 400 });
     }
 
-    const order = await prisma.order.findFirst({
-      where: {
-        courierId: access.courier.id,
-        status: { is: { code: { in: [...ACTIVE_COURIER_ORDER_STATUS_CODES] } } },
-      },
-      select: {
-        id: true,
-        orderNumber: true,
-        assignedAt: true,
-        details: true,
-        customerPhone: true,
-        pickupGovernorateName: true,
-        pickupAreaName: true,
-        pickupAddress: true,
-        dropoffGovernorateName: true,
-        dropoffAreaName: true,
-        dropoffAddress: true,
-        farePriceEgp: true,
-        status: { select: { code: true, nameAr: true } },
-        customer: { select: { fullName: true, phone: true } },
-      },
-      orderBy: [{ assignedAt: "desc" }, { createdAt: "desc" }],
-    });
-
     return NextResponse.json(
-      {
-        order: order
-          ? {
-              id: order.id,
-              orderNumber: order.orderNumber,
-              assignedAt: order.assignedAt?.toISOString() ?? null,
-              status: order.status,
-              customer: {
-                name: order.customer.fullName,
-                phone: order.customerPhone ?? order.customer.phone,
-              },
-              pickupAddress: [
-                order.pickupAddress,
-                order.pickupAreaName,
-                order.pickupGovernorateName,
-              ]
-                .filter(Boolean)
-                .join("، "),
-              dropoffAddress: [
-                order.dropoffAddress,
-                order.dropoffAreaName,
-                order.dropoffGovernorateName,
-              ]
-                .filter(Boolean)
-                .join("، "),
-              details: order.details,
-              amountEgp: order.farePriceEgp?.toString() ?? null,
-            }
-          : null,
-      },
+      { order: await getCourierActiveOrder(access.courier.id) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {

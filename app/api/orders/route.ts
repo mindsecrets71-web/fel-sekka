@@ -146,7 +146,16 @@ export async function GET() {
           },
           orderBy: { createdAt: "asc" },
         },
-        courier: { select: { fullName: true, phone: true } },
+        deliveryReports: {
+          select: {
+            result: true,
+            reasonCode: true,
+            notes: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
         rating: { select: { stars: true, comment: true, createdAt: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -161,6 +170,12 @@ export async function GET() {
             ...entry,
             createdAt: entry.createdAt.toISOString(),
           })),
+          deliveryReport: order.deliveryReports[0]
+            ? {
+                ...order.deliveryReports[0],
+                createdAt: order.deliveryReports[0].createdAt.toISOString(),
+              }
+            : null,
           rating: order.rating
             ? { ...order.rating, createdAt: order.rating.createdAt.toISOString() }
             : null,

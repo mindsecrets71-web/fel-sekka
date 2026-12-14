@@ -59,7 +59,7 @@ export async function GET() {
           id: order.id,
           orderNumber: order.orderNumber,
           customer: {
-            name: order.customer.fullName,
+            name: order.customer.fullName ?? "عميل",
             phone: order.customerPhone ?? order.customer.phone,
           },
           pickupAddress: [

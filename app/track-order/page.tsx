@@ -11,7 +11,6 @@ import {
   Clock3,
   MapPin,
   PackageCheck,
-  Phone,
   Star,
   Truck,
   X,
@@ -32,6 +31,12 @@ type OrderHistoryEntry = {
   note: string | null;
   status: OrderStatus;
 };
+type DeliveryReport = {
+  result: string;
+  reasonCode: string | null;
+  notes: string | null;
+  createdAt: string;
+};
 type TrackedOrder = {
   id: string;
   orderNumber: string;
@@ -47,7 +52,7 @@ type TrackedOrder = {
   dropoffSource: string;
   status: OrderStatus;
   history: OrderHistoryEntry[];
-  courier: { fullName: string; phone: string } | null;
+  deliveryReport: DeliveryReport | null;
   rating: { stars: number | null; comment: string | null; createdAt: string } | null;
 };
 
@@ -74,11 +79,13 @@ function isStatus(value: unknown): value is OrderStatus {
 function isTrackedOrder(value: unknown): value is TrackedOrder {
   if (!isRecord(value)) return false;
   const nullableString = (item: unknown) => item === null || typeof item === "string";
-  const courierValid =
-    value.courier === null ||
-    (isRecord(value.courier) &&
-      typeof value.courier.fullName === "string" &&
-      typeof value.courier.phone === "string");
+  const deliveryReportValid =
+    value.deliveryReport === null ||
+    (isRecord(value.deliveryReport) &&
+      typeof value.deliveryReport.result === "string" &&
+      nullableString(value.deliveryReport.reasonCode) &&
+      nullableString(value.deliveryReport.notes) &&
+      typeof value.deliveryReport.createdAt === "string");
   const ratingValid =
     value.rating === null ||
     (isRecord(value.rating) &&
@@ -108,9 +115,25 @@ function isTrackedOrder(value: unknown): value is TrackedOrder {
         nullableString(entry.note) &&
         isStatus(entry.status),
     ) &&
-    courierValid &&
+    deliveryReportValid &&
     ratingValid
   );
+}
+
+const deliveryReasonLabels: Record<string, string> = {
+  CUSTOMER_UNREACHABLE: "العميل لا يرد",
+  REFUSED: "رفض الاستلام",
+  WRONG_ADDRESS: "عنوان خاطئ",
+  RESCHEDULED: "تأجيل",
+  OTHER: "سبب آخر",
+};
+
+function getDeliveryReasonText(report: DeliveryReport | null) {
+  if (!report?.reasonCode) return null;
+  const reason = deliveryReasonLabels[report.reasonCode] ?? report.reasonCode;
+  return report.reasonCode === "OTHER" && report.notes
+    ? `${reason}: ${report.notes}`
+    : reason;
 }
 
 function parseOrderList(value: unknown) {
@@ -144,12 +167,21 @@ function getStatusBadgeClass(statusCode: string) {
   if (statusCode === "delivered") return "bg-emerald-100 text-emerald-700";
   if (statusCode === "received") return "bg-teal-100 text-teal-800";
   if (statusCode === "assigned") return "bg-teal-100 text-teal-800";
+  if (statusCode === "awaiting_customer") return "bg-amber-100 text-amber-800";
   if (statusCode === "waiting_assignment") return "bg-amber-100 text-amber-800";
   return "bg-amber-100 text-amber-800";
 }
 
 function getCustomerStatusMessage(statusCode: string) {
   switch (statusCode) {
+    case "waiting_assignment":
+      return "جاري البحث عن مندوب...";
+    case "assigned":
+      return "تم تعيين مندوب، في انتظار تأكيده";
+    case "awaiting_customer":
+      return "لم يتم التوصيل - في انتظار ردك";
+    case "failed":
+      return "لم يتم التوصيل";
     case "received":
       return "تم استلام طلبك بنجاح، وسيتواصل معك المندوب لتأكيد التفاصيل.";
     case "picking_up":
@@ -596,35 +628,19 @@ function TrackOrderContent() {
                     </p>
                   )}
 
-                  {(activeOrder.courier || activeOrder.details) && (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {activeOrder.courier && (
-                        <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3">
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-gray-500">المندوب</p>
-                            <p className="mt-1 truncate text-sm font-extrabold text-gray-900">
-                              {activeOrder.courier.fullName}
-                            </p>
-                          </div>
-                          {activeOrder.courier.phone && (
-                            <a
-                              href={`tel:${activeOrder.courier.phone}`}
-                              aria-label={`اتصل بالمندوب ${activeOrder.courier.fullName}`}
-                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 transition hover:bg-teal-100"
-                            >
-                              <Phone aria-hidden="true" className="h-4 w-4" />
-                            </a>
-                          )}
-                        </div>
-                      )}
-                      {activeOrder.details && (
-                        <div className="rounded-xl border border-gray-100 p-3">
-                          <p className="text-xs font-bold text-gray-500">تفاصيل الطلب</p>
-                          <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-gray-800">
-                            {activeOrder.details}
-                          </p>
-                        </div>
-                      )}
+                  {activeOrder.status.code === "awaiting_customer" &&
+                    getDeliveryReasonText(activeOrder.deliveryReport) && (
+                      <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold leading-6 text-amber-900">
+                        سبب عدم التوصيل: {getDeliveryReasonText(activeOrder.deliveryReport)}
+                      </p>
+                    )}
+
+                  {activeOrder.details && (
+                    <div className="rounded-xl border border-gray-100 p-3">
+                      <p className="text-xs font-bold text-gray-500">تفاصيل الطلب</p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-gray-800">
+                        {activeOrder.details}
+                      </p>
                     </div>
                   )}
 
@@ -764,6 +780,11 @@ function TrackOrderContent() {
                           >
                             <div className="space-y-3 pb-4">
                               <OrderRoute order={order} compact />
+                              {getDeliveryReasonText(order.deliveryReport) && (
+                                <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+                                  سبب عدم التوصيل: {getDeliveryReasonText(order.deliveryReport)}
+                                </p>
+                              )}
                               {order.details && (
                                 <p className="rounded-xl bg-gray-50 p-3 text-sm leading-6 text-gray-700">
                                   {order.details}

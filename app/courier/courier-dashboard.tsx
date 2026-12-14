@@ -24,6 +24,21 @@ type ActiveCourierOrder = CourierOrder & {
   status: { code: string; nameAr: string };
 };
 
+type ReportReasonCode =
+  | "CUSTOMER_UNREACHABLE"
+  | "REFUSED"
+  | "WRONG_ADDRESS"
+  | "RESCHEDULED"
+  | "OTHER";
+
+const reportReasonOptions: { code: ReportReasonCode; label: string }[] = [
+  { code: "CUSTOMER_UNREACHABLE", label: "العميل لا يرد" },
+  { code: "REFUSED", label: "رفض الاستلام" },
+  { code: "WRONG_ADDRESS", label: "عنوان خاطئ" },
+  { code: "RESCHEDULED", label: "تأجيل" },
+  { code: "OTHER", label: "سبب آخر" },
+];
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -97,11 +112,20 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [ordersError, setOrdersError] = useState("");
   const [acceptingOrderId, setAcceptingOrderId] = useState<string | null>(null);
   const [phoneCopyMessage, setPhoneCopyMessage] = useState("");
+  const [isReporting, setIsReporting] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [reportReasonCode, setReportReasonCode] =
+    useState<ReportReasonCode>("CUSTOMER_UNREACHABLE");
+  const [reportNotes, setReportNotes] = useState("");
+  const [reportError, setReportError] = useState("");
+  const [reportMessage, setReportMessage] = useState("");
+  const [deliveredToday, setDeliveredToday] = useState<number | null>(null);
+  const [statsError, setStatsError] = useState("");
 
   const refreshOrders = useCallback(async () => {
     try {
       const [activeResponse, openResponse] = await Promise.all([
-        fetch("/api/courier/orders?view=active", { cache: "no-store" }),
+        fetch("/api/courier/orders/active", { cache: "no-store" }),
         fetch("/api/courier/orders/open", { cache: "no-store" }),
       ]);
       const [activeData, openData]: [unknown, unknown] = await Promise.all([
@@ -147,6 +171,29 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       );
     } finally {
       setIsLoadingOrders(false);
+    }
+  }, []);
+
+  const refreshStats = useCallback(async () => {
+    try {
+      const response = await fetch("/api/courier/stats", { cache: "no-store" });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(getErrorMessage(data, "تعذر تحميل إحصائيات المندوب."));
+      }
+      if (
+        !isRecord(data) ||
+        typeof data.deliveredToday !== "number" ||
+        !Number.isInteger(data.deliveredToday)
+      ) {
+        throw new Error("استجابة الإحصائيات غير صالحة.");
+      }
+      setDeliveredToday(data.deliveredToday);
+      setStatsError("");
+    } catch (loadError) {
+      setStatsError(
+        loadError instanceof Error ? loadError.message : "تعذر تحميل الإحصائيات.",
+      );
     }
   }, []);
 
@@ -198,6 +245,15 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     };
   }, [refreshOrders]);
 
+  useEffect(() => {
+    const initialTimeoutId = window.setTimeout(() => void refreshStats(), 0);
+    const intervalId = window.setInterval(() => void refreshStats(), 60_000);
+    return () => {
+      window.clearTimeout(initialTimeoutId);
+      window.clearInterval(intervalId);
+    };
+  }, [refreshStats]);
+
   async function toggleAvailability() {
     setIsUpdating(true);
     setError("");
@@ -241,6 +297,49 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     }
   }
 
+  async function submitDeliveryReport(
+    result: "DELIVERED" | "NOT_DELIVERED",
+    reasonCode?: ReportReasonCode,
+    notes?: string,
+  ) {
+    if (!activeOrder) return;
+    setIsReporting(true);
+    setReportError("");
+
+    try {
+      const response = await fetch(
+        `/api/courier/orders/${encodeURIComponent(activeOrder.id)}/report`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ result, reasonCode, notes }),
+        },
+      );
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(getErrorMessage(data, "تعذر تسجيل نتيجة التوصيل."));
+      }
+
+      setActiveOrder(null);
+      setOpenOrders([]);
+      setIsReportModalOpen(false);
+      setReportNotes("");
+      setReportMessage(
+        result === "DELIVERED" ? "تم تسجيل التوصيل" : "تم تسجيل عدم التوصيل",
+      );
+      void refreshOrders();
+      if (result === "DELIVERED") void refreshStats();
+    } catch (submitError) {
+      setReportError(
+        submitError instanceof Error
+          ? submitError.message
+          : "تعذر تسجيل نتيجة التوصيل.",
+      );
+    } finally {
+      setIsReporting(false);
+    }
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10" dir="rtl">
       <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 shadow-lg">
@@ -280,8 +379,22 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
           >
             {isUpdating ? "جارٍ التحديث..." : isAvailable ? "تغيير إلى غير متاح" : "تغيير إلى متاح"}
           </button>
+          {deliveredToday !== null ? (
+            <p className="mt-4 text-sm font-bold text-emerald-800">
+              تم توصيل {deliveredToday} طلب اليوم
+            </p>
+          ) : null}
+          {statsError ? (
+            <p role="status" className="mt-2 text-xs text-amber-700">{statsError}</p>
+          ) : null}
           {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{error}</p> : null}
         </div>
+
+        {reportMessage ? (
+          <p role="status" className="mt-5 rounded-xl bg-emerald-50 p-4 text-center font-bold text-emerald-800">
+            {reportMessage}
+          </p>
+        ) : null}
 
         {activeOrder ? (
           <div className="mt-8">
@@ -312,6 +425,38 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
               >
                 اتصل بالعميل
               </a>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm("هل تم توصيل الطلب؟")) {
+                      void submitDeliveryReport("DELIVERED");
+                    }
+                  }}
+                  disabled={isReporting}
+                  className="min-h-12 rounded-xl bg-emerald-600 px-3 text-sm font-extrabold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isReporting ? "جارٍ التسجيل..." : "تم التوصيل"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportError("");
+                    setReportNotes("");
+                    setReportReasonCode("CUSTOMER_UNREACHABLE");
+                    setIsReportModalOpen(true);
+                  }}
+                  disabled={isReporting}
+                  className="min-h-12 rounded-xl bg-red-600 px-3 text-sm font-extrabold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  لم يتم التوصيل
+                </button>
+              </div>
+              {reportError && !isReportModalOpen ? (
+                <p role="alert" className="mt-3 text-sm font-semibold text-red-700">
+                  {reportError}
+                </p>
+              ) : null}
               <button
                 type="button"
                 onClick={copyCustomerPhone}
@@ -323,6 +468,83 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 <p role="status" className="mt-2 text-sm text-slate-600">{phoneCopyMessage}</p>
               ) : null}
             </article>
+            {isReportModalOpen ? (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delivery-report-title"
+              >
+                <section className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+                  <h2 id="delivery-report-title" className="text-xl font-extrabold text-slate-900">
+                    تسجيل عدم التوصيل
+                  </h2>
+                  <label htmlFor="delivery-report-reason" className="mt-5 block text-sm font-bold text-slate-700">
+                    سبب عدم التوصيل
+                  </label>
+                  <select
+                    id="delivery-report-reason"
+                    value={reportReasonCode}
+                    onChange={(event) => {
+                      const selectedReason = reportReasonOptions.find(
+                        (option) => option.code === event.target.value,
+                      );
+                      if (selectedReason) setReportReasonCode(selectedReason.code);
+                    }}
+                    className="mt-2 min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+                  >
+                    {reportReasonOptions.map((option) => (
+                      <option key={option.code} value={option.code}>{option.label}</option>
+                    ))}
+                  </select>
+                  {reportReasonCode === "OTHER" ? (
+                    <label className="mt-4 block text-sm font-bold text-slate-700">
+                      اكتب السبب
+                      <textarea
+                        value={reportNotes}
+                        onChange={(event) => setReportNotes(event.target.value)}
+                        maxLength={1000}
+                        required
+                        rows={3}
+                        className="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm font-normal outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+                      />
+                    </label>
+                  ) : null}
+                  {reportError ? (
+                    <p role="alert" className="mt-3 text-sm font-semibold text-red-700">
+                      {reportError}
+                    </p>
+                  ) : null}
+                  <div className="mt-5 flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsReportModalOpen(false)}
+                      disabled={isReporting}
+                      className="min-h-11 flex-1 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700"
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void submitDeliveryReport(
+                          "NOT_DELIVERED",
+                          reportReasonCode,
+                          reportReasonCode === "OTHER" ? reportNotes : undefined,
+                        )
+                      }
+                      disabled={
+                        isReporting ||
+                        (reportReasonCode === "OTHER" && reportNotes.trim().length === 0)
+                      }
+                      className="min-h-11 flex-1 rounded-xl bg-red-600 px-4 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isReporting ? "جارٍ التسجيل..." : "تأكيد"}
+                    </button>
+                  </div>
+                </section>
+              </div>
+            ) : null}
           </div>
         ) : !isAvailable ? (
           <p className="mt-8 rounded-2xl bg-amber-50 p-5 text-center font-bold text-amber-800">
@@ -355,6 +577,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                       onClick={async () => {
                         setAcceptingOrderId(order.id);
                         setOrdersError("");
+                        setReportMessage("");
                         try {
                           const response = await fetch(
                             `/api/courier/orders/${encodeURIComponent(order.id)}/accept`,

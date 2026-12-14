@@ -87,8 +87,17 @@ test("uses customer-facing labels for every admin workflow state", () => {
 test("maps dispatch statuses for customer progress and cancellation", () => {
   assert.equal(getCustomerOrderStageIndex("waiting_assignment"), 0);
   assert.equal(getCustomerOrderStageIndex("assigned"), 1);
-  assert.equal(getCustomerOrderStatusLabel("waiting_assignment"), "في انتظار مندوب الشحن");
-  assert.equal(getCustomerOrderStatusLabel("assigned"), "تم إسناد مندوب الشحن");
+  assert.equal(getCustomerOrderStatusLabel("waiting_assignment"), "جاري البحث عن مندوب...");
+  assert.equal(
+    getCustomerOrderStatusLabel("assigned"),
+    "تم تعيين مندوب، في انتظار تأكيده",
+  );
+  assert.equal(
+    getCustomerOrderStatusLabel("awaiting_customer"),
+    "لم يتم التوصيل - في انتظار ردك",
+  );
+  assert.equal(getCustomerOrderStatusLabel("delivered"), "تم التوصيل");
+  assert.equal(getCustomerOrderStatusLabel("failed"), "لم يتم التوصيل");
   assert.equal(canAdvanceOrderStatus("assigned", "picked_up"), true);
   assert.equal(canAdvanceOrderStatus("waiting_assignment", "picking_up"), false);
 });

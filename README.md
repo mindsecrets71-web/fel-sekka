@@ -43,9 +43,11 @@ npx prisma migrate deploy
 npx prisma generate
 ```
 
-Check for duplicate active assignments before deploying; resolve any rows returned before applying the index. New orders remain in `waiting_assignment` until an available courier accepts one from `/courier`. The dashboard polls open orders every 10 seconds; no Cron configuration or additional migration is needed for this flow.
+Check for duplicate active assignments before deploying; resolve any rows returned before applying the index. New orders remain in `waiting_assignment` until an available courier accepts one from `/courier`. The dashboard polls open orders every 10 seconds; no Cron configuration is used.
 
-For a test database, run `npm run db:seed:courier`, sign in at `/courier/login` as `courier1`, set the courier to available, and create a test order. Accept it from the dashboard, then confirm the order has the courier assignment, a `DeliveryAssignment`, and an `ASSIGNED` `OrderEvent` with actor `COURIER`.
+The delivery-report migration adds immutable courier report records and delivery/dispute timestamps. Deploy pending migrations with `npx prisma migrate deploy`, then run `npx prisma generate`.
+
+For a test database, run `npm run db:seed:courier`, sign in at `/courier/login` as `courier1`, set the courier to available, and create a test order. Accept it from the dashboard and report either delivery outcome. Confirm the `DeliveryReport`, updated order status, `DeliveryAssignment.releasedAt`, and corresponding `OrderEvent`.
 
 ## Admin authentication
 

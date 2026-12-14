@@ -46,10 +46,10 @@ const customerStatusAliases: Record<string, string> = {
 };
 
 const customerStatusLabels: Record<string, string> = {
-  waiting_assignment: "في انتظار مندوب الشحن",
-  assigned: "تم إسناد مندوب الشحن",
-  awaiting_customer: "في انتظار رد العميل",
-  failed: "تعذر إتمام التوصيل",
+  waiting_assignment: "جاري البحث عن مندوب...",
+  assigned: "تم تعيين مندوب، في انتظار تأكيده",
+  awaiting_customer: "لم يتم التوصيل - في انتظار ردك",
+  failed: "لم يتم التوصيل",
   disputed: "الطلب قيد مراجعة الاعتراض",
   escalated: "تم تصعيد الطلب للمراجعة",
 };
