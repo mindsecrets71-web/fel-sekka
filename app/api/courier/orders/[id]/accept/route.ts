@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 type RouteContext = { params: Promise<{ id: string }> };
 
 type AcceptResult =
-  | { kind: "accepted"; orderNumber: string }
+  | { kind: "accepted"; orderNumber: string; assignedAt: string }
   | { kind: "not-found" }
   | { kind: "order-taken" }
   | { kind: "order-unavailable" }
@@ -150,7 +150,11 @@ export async function POST(request: Request, context: RouteContext) {
           },
         });
 
-        return { kind: "accepted", orderNumber: order.orderNumber };
+        return {
+          kind: "accepted",
+          orderNumber: order.orderNumber,
+          assignedAt: assignedAt.toISOString(),
+        };
       });
     } catch (error) {
       if (isActiveOrderUniqueConflict(error)) {
@@ -190,7 +194,11 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    return NextResponse.json({ orderNumber: result.orderNumber, statusCode: "assigned" });
+    return NextResponse.json({
+      orderNumber: result.orderNumber,
+      assignedAt: result.assignedAt,
+      statusCode: "assigned",
+    });
   } catch (error) {
     console.error("Failed to accept courier order:", error);
     return NextResponse.json({ error: "تعذر قبول الطلب." }, { status: 500 });

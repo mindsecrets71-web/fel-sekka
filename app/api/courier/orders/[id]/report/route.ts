@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveCourierAccess } from "@/lib/courier-session";
 import { isSameOriginRequest } from "@/lib/admin-auth";
+import { COURIER_REPORT_DELAY_MS } from "@/lib/order-workflow";
 import { prisma } from "@/lib/db";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -47,7 +48,8 @@ type ReportResult =
   | { kind: "not-found" }
   | { kind: "not-owned" }
   | { kind: "closed" }
-  | { kind: "invalid-state" };
+  | { kind: "invalid-state" }
+  | { kind: "report-too-early"; remainingSeconds: number };
 
 export async function POST(request: Request, context: RouteContext) {
   try {
@@ -93,6 +95,7 @@ export async function POST(request: Request, context: RouteContext) {
         where: { id: orderId },
         select: {
           courierId: true,
+          assignedAt: true,
           status: { select: { code: true } },
         },
       });
@@ -107,6 +110,24 @@ export async function POST(request: Request, context: RouteContext) {
       }
       if (!["assigned", "awaiting_customer"].includes(order.status.code)) {
         return { kind: "invalid-state" };
+      }
+
+      const lastAssignment = order.assignedAt
+        ? null
+        : await transaction.deliveryAssignment.findFirst({
+            where: { orderId, courierId: access.courier.id },
+            select: { assignedAt: true },
+            orderBy: { assignedAt: "desc" },
+          });
+      const acceptedAt = order.assignedAt ?? lastAssignment?.assignedAt;
+      const remainingMs = acceptedAt
+        ? COURIER_REPORT_DELAY_MS - (Date.now() - acceptedAt.getTime())
+        : COURIER_REPORT_DELAY_MS;
+      if (remainingMs > 0) {
+        return {
+          kind: "report-too-early",
+          remainingSeconds: Math.ceil(remainingMs / 1000),
+        };
       }
 
       const nextStatusCode = report.result === "DELIVERED" ? "delivered" : "awaiting_customer";
@@ -196,6 +217,15 @@ export async function POST(request: Request, context: RouteContext) {
     if (result.kind === "invalid-state") {
       return NextResponse.json(
         { error: "لا يمكن تسجيل نتيجة لهذا الطلب في حالته الحالية." },
+        { status: 409 },
+      );
+    }
+    if (result.kind === "report-too-early") {
+      return NextResponse.json(
+        {
+          error: "يمكنك تسجيل نتيجة التوصيل بعد مرور 5 دقائق على قبول الطلب.",
+          remainingSeconds: result.remainingSeconds,
+        },
         { status: 409 },
       );
     }

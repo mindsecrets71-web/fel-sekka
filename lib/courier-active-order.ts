@@ -20,6 +20,12 @@ export async function getCourierActiveOrder(courierId: string) {
       dropoffAreaName: true,
       dropoffAddress: true,
       farePriceEgp: true,
+      assignments: {
+        where: { courierId },
+        select: { assignedAt: true },
+        orderBy: { assignedAt: "desc" },
+        take: 1,
+      },
       status: { select: { code: true, nameAr: true } },
       customer: { select: { fullName: true, phone: true } },
     },
@@ -30,7 +36,9 @@ export async function getCourierActiveOrder(courierId: string) {
     ? {
         id: order.id,
         orderNumber: order.orderNumber,
-        assignedAt: order.assignedAt?.toISOString() ?? null,
+        assignedAt: (
+          order.assignedAt ?? order.assignments[0]?.assignedAt
+        )?.toISOString() ?? null,
         status: order.status,
         customer: {
           name: order.customer.fullName ?? "عميل",

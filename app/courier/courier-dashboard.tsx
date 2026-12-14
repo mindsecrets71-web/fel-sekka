@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
+import { COURIER_REPORT_DELAY_MS } from "@/lib/order-workflow";
 
 type CourierProfile = {
   fullName: string;
@@ -121,6 +122,20 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [reportMessage, setReportMessage] = useState("");
   const [deliveredToday, setDeliveredToday] = useState<number | null>(null);
   const [statsError, setStatsError] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const reportEligibleAt =
+    activeOrder?.assignedAt === null || activeOrder?.assignedAt === undefined
+      ? null
+      : Date.parse(activeOrder.assignedAt) + COURIER_REPORT_DELAY_MS;
+  const canReportDelivery =
+    reportEligibleAt !== null &&
+    Number.isFinite(reportEligibleAt) &&
+    now >= reportEligibleAt;
+  const reportWaitMinutes =
+    reportEligibleAt !== null && Number.isFinite(reportEligibleAt)
+      ? Math.max(1, Math.ceil(Math.max(0, reportEligibleAt - now) / 60_000))
+      : null;
+  const hasActiveOrder = activeOrder !== null;
 
   const refreshOrders = useCallback(async () => {
     try {
@@ -253,6 +268,12 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       window.clearInterval(intervalId);
     };
   }, [refreshStats]);
+
+  useEffect(() => {
+    if (!hasActiveOrder) return;
+    const intervalId = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(intervalId);
+  }, [hasActiveOrder]);
 
   async function toggleAvailability() {
     setIsUpdating(true);
@@ -426,31 +447,44 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 اتصل بالعميل
               </a>
               <div className="mt-3 grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.confirm("هل تم توصيل الطلب؟")) {
-                      void submitDeliveryReport("DELIVERED");
-                    }
-                  }}
-                  disabled={isReporting}
-                  className="min-h-12 rounded-xl bg-emerald-600 px-3 text-sm font-extrabold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isReporting ? "جارٍ التسجيل..." : "تم التوصيل"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReportError("");
-                    setReportNotes("");
-                    setReportReasonCode("CUSTOMER_UNREACHABLE");
-                    setIsReportModalOpen(true);
-                  }}
-                  disabled={isReporting}
-                  className="min-h-12 rounded-xl bg-red-600 px-3 text-sm font-extrabold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  لم يتم التوصيل
-                </button>
+                {canReportDelivery ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm("هل تم توصيل الطلب؟")) {
+                          void submitDeliveryReport("DELIVERED");
+                        }
+                      }}
+                      disabled={isReporting}
+                      className="min-h-12 rounded-xl bg-emerald-600 px-3 text-sm font-extrabold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isReporting ? "جارٍ التسجيل..." : "تم التوصيل"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReportError("");
+                        setReportNotes("");
+                        setReportReasonCode("CUSTOMER_UNREACHABLE");
+                        setIsReportModalOpen(true);
+                      }}
+                      disabled={isReporting}
+                      className="min-h-12 rounded-xl bg-red-600 px-3 text-sm font-extrabold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      لم يتم التوصيل
+                    </button>
+                  </>
+                ) : (
+                  <p
+                    role="status"
+                    className="col-span-2 rounded-xl bg-white/70 px-3 py-2 text-center text-xs font-semibold text-slate-600"
+                  >
+                    {reportWaitMinutes !== null
+                      ? `يمكنك تسجيل التوصيل بعد ${reportWaitMinutes} دقيقة.`
+                      : "جارٍ التحقق من وقت قبول الطلب..."}
+                  </p>
+                )}
               </div>
               {reportError && !isReportModalOpen ? (
                 <p role="alert" className="mt-3 text-sm font-semibold text-red-700">
@@ -587,9 +621,16 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                           if (!response.ok) {
                             throw new Error(getErrorMessage(data, "تعذر قبول الطلب."));
                           }
+                          if (
+                            !isRecord(data) ||
+                            typeof data.assignedAt !== "string" ||
+                            !Number.isFinite(Date.parse(data.assignedAt))
+                          ) {
+                            throw new Error("استجابة وقت قبول الطلب غير صالحة.");
+                          }
                           setActiveOrder({
                             ...order,
-                            assignedAt: new Date().toISOString(),
+                            assignedAt: data.assignedAt,
                             status: {
                               code: "assigned",
                               nameAr: "تم إسناد مندوب الشحن",

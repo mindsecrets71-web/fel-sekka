@@ -6,6 +6,7 @@ export const CUSTOMER_ORDER_STATUS_STEPS = [
 ] as const;
 
 export const ORDER_STATUS_STEPS = CUSTOMER_ORDER_STATUS_STEPS;
+export const COURIER_REPORT_DELAY_MS = 5 * 60 * 1000;
 export const FINAL_CUSTOMER_ORDER_STATUS_CODES = [
   "delivered",
   "failed",
