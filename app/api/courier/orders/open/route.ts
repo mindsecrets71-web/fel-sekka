@@ -51,6 +51,8 @@ export async function GET() {
         dropoffGovernorateName: true,
         dropoffAreaName: true,
         dropoffAddress: true,
+        dropoffLat: true,
+        dropoffLng: true,
         customer: { select: { fullName: true } },
       },
       orderBy: { createdAt: "asc" },
@@ -73,22 +75,14 @@ export async function GET() {
             (order.pickupLng === null ? null : Number(order.pickupLng)),
           pickupAreaName: order.pickupAreaName,
           governorateName: order.pickupGovernorateName,
+          dropoffLatitude:
+            order.dropoffLat === null ? null : Number(order.dropoffLat),
+          dropoffLongitude:
+            order.dropoffLng === null ? null : Number(order.dropoffLng),
           dropoffAreaName: order.dropoffAreaName,
           dropoffGovernorateName: order.dropoffGovernorateName,
-          pickupAddress: [
-            order.pickupAddress,
-            order.pickupAreaName,
-            order.pickupGovernorateName,
-          ]
-            .filter(Boolean)
-            .join("، "),
-          dropoffAddress: [
-            order.dropoffAddress,
-            order.dropoffAreaName,
-            order.dropoffGovernorateName,
-          ]
-            .filter(Boolean)
-            .join("، "),
+          pickupAddress: order.pickupAddress ?? "",
+          dropoffAddress: order.dropoffAddress ?? "",
           details: order.details,
         })),
       },

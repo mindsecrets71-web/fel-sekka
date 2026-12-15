@@ -24,6 +24,8 @@ export async function getCourierActiveOrder(courierId: string) {
       dropoffGovernorateName: true,
       dropoffAreaName: true,
       dropoffAddress: true,
+      dropoffLat: true,
+      dropoffLng: true,
       assignments: {
         where: { courierId },
         select: { assignedAt: true },
@@ -57,6 +59,10 @@ export async function getCourierActiveOrder(courierId: string) {
           (order.pickupLng === null ? null : Number(order.pickupLng)),
         pickupAreaName: order.pickupAreaName,
         governorateName: order.pickupGovernorateName,
+        dropoffLatitude:
+          order.dropoffLat === null ? null : Number(order.dropoffLat),
+        dropoffLongitude:
+          order.dropoffLng === null ? null : Number(order.dropoffLng),
         dropoffAreaName: order.dropoffAreaName,
         dropoffGovernorateName: order.dropoffGovernorateName,
         pickupAddress: [

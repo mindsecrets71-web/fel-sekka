@@ -19,6 +19,8 @@ type CourierOrder = {
   pickupLongitude: number | null;
   pickupAreaName: string | null;
   governorateName: string;
+  dropoffLatitude: number | null;
+  dropoffLongitude: number | null;
   dropoffAreaName: string | null;
   dropoffGovernorateName: string;
   pickupAddress: string;
@@ -63,6 +65,8 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     !(typeof value.pickupLongitude === "number" || value.pickupLongitude === null) ||
     !(typeof value.pickupAreaName === "string" || value.pickupAreaName === null) ||
     typeof value.governorateName !== "string" ||
+    !(typeof value.dropoffLatitude === "number" || value.dropoffLatitude === null) ||
+    !(typeof value.dropoffLongitude === "number" || value.dropoffLongitude === null) ||
     !(typeof value.dropoffAreaName === "string" || value.dropoffAreaName === null) ||
     typeof value.dropoffGovernorateName !== "string" ||
     typeof value.pickupAddress !== "string" ||
@@ -81,6 +85,8 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     pickupLongitude: value.pickupLongitude,
     pickupAreaName: value.pickupAreaName,
     governorateName: value.governorateName,
+    dropoffLatitude: value.dropoffLatitude,
+    dropoffLongitude: value.dropoffLongitude,
     dropoffAreaName: value.dropoffAreaName,
     dropoffGovernorateName: value.dropoffGovernorateName,
     pickupAddress: value.pickupAddress,
@@ -128,6 +134,35 @@ function hasPickupCoordinates(
     order.pickupLongitude >= -180 &&
     order.pickupLongitude <= 180
   );
+}
+
+function hasDropoffCoordinates(order: CourierOrder) {
+  return (
+    order.dropoffLatitude !== null &&
+    order.dropoffLongitude !== null &&
+    Number.isFinite(order.dropoffLatitude) &&
+    Number.isFinite(order.dropoffLongitude) &&
+    order.dropoffLatitude >= -90 &&
+    order.dropoffLatitude <= 90 &&
+    order.dropoffLongitude >= -180 &&
+    order.dropoffLongitude <= 180
+  );
+}
+
+function getRegionName(areaName: string | null, governorateName: string) {
+  return [areaName, governorateName].filter(Boolean).join("، ") || "غير محددة";
+}
+
+function getAddressDetail(
+  address: string,
+  areaName: string | null,
+  governorateName: string,
+) {
+  const detail = address.trim();
+  const region = [areaName, governorateName].filter(Boolean).join("، ");
+  return detail && detail !== region && detail !== areaName && detail !== governorateName
+    ? detail
+    : null;
 }
 
 function getPickupDirectionsUrl(order: CourierOrder) {
@@ -518,11 +553,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   {activeOrder.status.nameAr}
                 </span>
               </div>
-              {hasPickupCoordinates(activeOrder) ? (
-                <p className="mt-3 inline-flex rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-extrabold text-emerald-800">
-                  العميل محدد موقعه 📍
-                </p>
-              ) : null}
               <dl className="mt-4 space-y-3 text-sm text-slate-700">
                 <div><dt className="font-bold">اسم العميل</dt><dd>{activeOrder.customer.name}</dd></div>
                 <div>
@@ -534,12 +564,26 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 <div><dt className="font-bold">مكان الاستلام</dt><dd>{activeOrder.pickupAddress}</dd></div>
                 <div>
                   <dt className="font-bold">منطقة الاستلام</dt>
-                  <dd>{[activeOrder.pickupAreaName, activeOrder.governorateName].filter(Boolean).join("، ") || "غير محددة"}</dd>
+                  <dd>{getRegionName(activeOrder.pickupAreaName, activeOrder.governorateName)}</dd>
+                  {hasPickupCoordinates(activeOrder) ? (
+                    <dd className="mt-1">
+                      <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                        📍 العميل حدد موقعه
+                      </span>
+                    </dd>
+                  ) : null}
                 </div>
                 <div><dt className="font-bold">مكان التسليم</dt><dd>{activeOrder.dropoffAddress}</dd></div>
                 <div>
                   <dt className="font-bold">منطقة التسليم</dt>
-                  <dd>{[activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName].filter(Boolean).join("، ") || "غير محددة"}</dd>
+                  <dd>{getRegionName(activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName)}</dd>
+                  {hasDropoffCoordinates(activeOrder) ? (
+                    <dd className="mt-1">
+                      <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                        📍 العميل حدد موقعه
+                      </span>
+                    </dd>
+                  ) : null}
                 </div>
                 <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
               </dl>
@@ -570,7 +614,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   rel="noopener noreferrer"
                   className="mt-3 flex min-h-14 w-full items-center justify-center rounded-xl bg-emerald-600 px-5 text-lg font-extrabold text-white transition hover:bg-emerald-700"
                 >
-                  📍 موقع العميل (الاتجاهات)
+                  فتح موقع العميل / الاتجاهات
                 </a>
               ) : null}
               <div className="mt-3 grid grid-cols-2 gap-3">
@@ -748,52 +792,55 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     </div>
                     <dl className="mt-4 space-y-3 text-sm text-slate-700">
                       <div><dt className="font-bold">اسم العميل</dt><dd>{order.customer.name}</dd></div>
-                      {hasPickupCoordinates(order) ? (
-                        <div>
-                          <dt className="sr-only">موقع العميل</dt>
-                          <dd>
-                            <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-extrabold text-emerald-800">
+                      <div>
+                        <dt className="font-bold">منطقة الاستلام</dt>
+                        <dd>{getRegionName(order.pickupAreaName, order.governorateName)}</dd>
+                        {hasPickupCoordinates(order) ? (
+                          <dd className="mt-1">
+                            <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
                               📍 العميل حدد موقعه
                             </span>
                           </dd>
+                        ) : null}
+                      </div>
+                      {getAddressDetail(
+                        order.pickupAddress,
+                        order.pickupAreaName,
+                        order.governorateName,
+                      ) ? (
+                        <div>
+                          <dt className="font-bold">تفاصيل عنوان الاستلام</dt>
+                          <dd>{getAddressDetail(order.pickupAddress, order.pickupAreaName, order.governorateName)}</dd>
                         </div>
                       ) : null}
                       <div>
-                        <dt className="font-bold">منطقة الاستلام</dt>
-                        <dd>{[order.pickupAreaName, order.governorateName].filter(Boolean).join("، ") || "غير محددة"}</dd>
-                      </div>
-                      <div><dt className="font-bold">عنوان الاستلام</dt><dd>{order.pickupAddress}</dd></div>
-                      <div>
                         <dt className="font-bold">منطقة التسليم</dt>
-                        <dd>{[order.dropoffAreaName, order.dropoffGovernorateName].filter(Boolean).join("، ") || order.dropoffAddress}</dd>
+                        <dd>{getRegionName(order.dropoffAreaName, order.dropoffGovernorateName)}</dd>
+                        {hasDropoffCoordinates(order) ? (
+                          <dd className="mt-1">
+                            <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                              📍 العميل حدد موقعه
+                            </span>
+                          </dd>
+                        ) : null}
                       </div>
-                      <div><dt className="font-bold">مكان التسليم</dt><dd>{order.dropoffAddress}</dd></div>
-                      <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{order.details || "لا توجد تفاصيل إضافية."}</dd></div>
-                    </dl>
-                    <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {getPickupDirectionsUrl(order) ? (
-                        <a
-                          href={getPickupDirectionsUrl(order) ?? undefined}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex min-h-11 w-full items-center justify-center rounded-xl border border-teal-700 px-4 text-sm font-extrabold text-teal-800 transition hover:bg-teal-50"
-                        >
-                          فتح موقع العميل / الاتجاهات
-                        </a>
+                      {getAddressDetail(
+                        order.dropoffAddress,
+                        order.dropoffAreaName,
+                        order.dropoffGovernorateName,
+                      ) ? (
+                        <div>
+                          <dt className="font-bold">تفاصيل عنوان التسليم</dt>
+                          <dd>{getAddressDetail(order.dropoffAddress, order.dropoffAreaName, order.dropoffGovernorateName)}</dd>
+                        </div>
                       ) : null}
-                      <button
-                        type="button"
-                        onClick={() => void copyPickupAddress(order)}
-                        className="min-h-11 w-full rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                      >
-                        نسخ العنوان
-                      </button>
-                    </div>
-                    {addressCopyMessage?.orderId === order.id ? (
-                      <p role="status" className="mt-2 text-sm text-slate-600">
-                        {addressCopyMessage.message}
-                      </p>
-                    ) : null}
+                      {order.details?.trim() ? (
+                        <div>
+                          <dt className="font-bold">تفاصيل الطلب</dt>
+                          <dd>{order.details.trim()}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
                     <button
                       type="button"
                       onClick={async () => {
