@@ -264,6 +264,14 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     activeOrder?.assignedAt === null || activeOrder?.assignedAt === undefined
       ? null
       : Date.parse(activeOrder.assignedAt) + COURIER_REPORT_DELAY_MS;
+  const customerCallEligibleAt =
+    activeOrder?.assignedAt === null || activeOrder?.assignedAt === undefined
+      ? null
+      : Date.parse(activeOrder.assignedAt) + COURIER_REPORT_DELAY_MS;
+  const canCallCustomer =
+    customerCallEligibleAt !== null &&
+    Number.isFinite(customerCallEligibleAt) &&
+    now >= customerCallEligibleAt;
   const canReportDelivery =
     reportEligibleAt !== null &&
     Number.isFinite(reportEligibleAt) &&
@@ -852,12 +860,18 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   {addressCopyMessage.message}
                 </p>
               ) : null}
-              <a
-                href={`tel:${(activeOrder.merchantId ? activeOrder.customerPhone : activeOrder.customer.phone).replace(/[^\d+]/g, "")}`}
-                className="mt-5 flex min-h-14 w-full items-center justify-center rounded-xl bg-teal-700 px-5 text-lg font-extrabold text-white shadow-sm transition hover:bg-teal-800"
-              >
-                اتصل بالعميل
-              </a>
+              {canCallCustomer ? (
+                <a
+                  href={`tel:${(activeOrder.merchantId ? activeOrder.customerPhone : activeOrder.customer.phone).replace(/[^\d+]/g, "")}`}
+                  className="mt-5 flex min-h-14 w-full items-center justify-center rounded-xl bg-teal-700 px-5 text-lg font-extrabold text-white shadow-sm transition hover:bg-teal-800"
+                >
+                  اتصل بالعميل
+                </a>
+              ) : (
+                <p role="status" className="mt-5 rounded-xl bg-slate-100 px-4 py-3 text-center text-sm font-semibold text-slate-600">
+                  زر الاتصال يظهر بعد 5 دقائق من قبول الطلب.
+                </p>
+              )}
               {getCustomerDirectionsUrl(activeOrder) ? (
                 <a
                   href={getCustomerDirectionsUrl(activeOrder) ?? undefined}
@@ -1118,16 +1132,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                         </div>
                       ) : null}
                     </dl>
-                    {getCustomerDirectionsUrl(order) ? (
-                      <a
-                        href={getCustomerDirectionsUrl(order) ?? undefined}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-5 flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-extrabold text-emerald-800 transition hover:bg-emerald-100"
-                      >
-                        الاتجاهات
-                      </a>
-                    ) : null}
                     <button
                       type="button"
                       onClick={async () => {
