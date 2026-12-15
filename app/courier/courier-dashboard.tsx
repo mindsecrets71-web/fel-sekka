@@ -799,6 +799,17 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                       <dd>{getRegionName(activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName)}</dd>
                     </div>
                     <div>
+                      <dt className="font-bold">منطقة الاستلام</dt>
+                      <dd>{getRegionName(activeOrder.pickupAreaName, activeOrder.governorateName)}</dd>
+                      {hasPickupCoordinates(activeOrder) ? (
+                        <dd className="mt-1">
+                          <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                            📍 موقع المحل محدد
+                          </span>
+                        </dd>
+                      ) : null}
+                    </div>
+                    <div>
                       <dt className="font-bold">تفاصيل الطلب</dt>
                       <dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd>
                     </div>
@@ -1075,7 +1086,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                         {hasPickupCoordinates(order) ? (
                           <dd className="mt-1">
                             <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-100">
-                              📍 العميل حدد موقعه
+                              {order.merchantId ? "📍 موقع المحل محدد" : "📍 العميل حدد موقعه"}
                             </span>
                           </dd>
                         ) : null}

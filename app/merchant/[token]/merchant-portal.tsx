@@ -411,7 +411,7 @@ export default function MerchantPortal({ token }: { token: string }) {
                 {submission.orderNumber}
               </p>
               <p className="mt-4 text-base font-extrabold text-gray-900">
-                سوف يأتي للمحل أقرب مندوب شحن لمنطقتك
+                أقرب مندوب شحن هيتواصل معاك لاستلام الطلب.
               </p>
               <button
                 type="button"
