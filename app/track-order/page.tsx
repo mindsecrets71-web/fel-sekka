@@ -17,7 +17,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  canCancelCustomerOrder,
   canSubmitOrderRating,
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
@@ -317,6 +316,7 @@ function TrackOrderContent() {
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
   const [isCancellingOrder, setIsCancellingOrder] = useState(false);
   const [cancelError, setCancelError] = useState("");
+  const [cancelMessage, setCancelMessage] = useState("");
   const [copyFeedback, setCopyFeedback] = useState<{
     orderId: string;
     message: string;
@@ -435,18 +435,17 @@ function TrackOrderContent() {
 
   async function cancelActiveOrder() {
     setCancelError("");
-    if (!activeOrder || !canCancelCustomerOrder(activeOrder.status.code)) {
+    if (!activeOrder || activeOrder.status.code !== "waiting_assignment") {
       setCancelError("لا يمكن إلغاء الطلب بعد بدء تنفيذه.");
       return;
     }
 
     setIsCancellingOrder(true);
     try {
-      const response = await fetch(`/api/orders/${encodeURIComponent(activeOrder.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "cancelled" }),
-      });
+      const response = await fetch(
+        `/api/orders/${encodeURIComponent(activeOrder.id)}/cancel`,
+        { method: "POST" },
+      );
       if (!response.ok) {
         throw new Error(await readError(response, "تعذر إلغاء الطلب."));
       }
@@ -462,7 +461,15 @@ function TrackOrderContent() {
           order.id === activeOrder.id ? { ...order, status: cancelledStatus } : order,
         ),
       );
+      setCancelMessage("تم إلغاء الطلب بنجاح.");
       setIsCancelDialogOpen(false);
+      void fetchOrders()
+        .then(setOrders)
+        .catch((error) =>
+          setLoadError(
+            error instanceof Error ? error.message : "تعذر تحديث حالة الطلب.",
+          ),
+        );
     } catch (error) {
       setCancelError(error instanceof Error ? error.message : "تعذر إلغاء الطلب.");
     } finally {
@@ -485,15 +492,17 @@ function TrackOrderContent() {
 
     setIsSubmittingRating(true);
     try {
-      const response = await fetch("/api/ratings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId: order.id,
-          stars: selectedStars,
-          comment: ratingComment.trim(),
-        }),
-      });
+      const response = await fetch(
+        `/api/orders/${encodeURIComponent(order.id)}/rating`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            stars: selectedStars,
+            comment: ratingComment.trim(),
+          }),
+        },
+      );
       if (!response.ok) throw new Error(await readError(response, "تعذر حفظ التقييم."));
 
       setRatingMessage("شكرًا لك، تم حفظ تقييمك.");
@@ -575,6 +584,14 @@ function TrackOrderContent() {
             className="mb-5 rounded-2xl border border-red-100 bg-red-50 p-4 text-sm font-semibold text-red-800"
           >
             {loadError}
+          </p>
+        )}
+        {cancelMessage && (
+          <p
+            role="status"
+            className="mb-5 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800"
+          >
+            {cancelMessage}
           </p>
         )}
 
@@ -667,12 +684,13 @@ function TrackOrderContent() {
                     </div>
                   )}
 
-                  {canCancelCustomerOrder(activeOrder.status.code) && (
+                  {activeOrder.status.code === "waiting_assignment" && (
                     <div className="flex justify-start border-t border-gray-100 pt-4">
                       <button
                         type="button"
                         onClick={() => {
                           setCancelError("");
+                          setCancelMessage("");
                           setIsCancelDialogOpen(true);
                         }}
                         disabled={isCancellingOrder}
@@ -914,7 +932,9 @@ function TrackOrderContent() {
         </section>
 
         <AnimatePresence>
-          {isCancelDialogOpen && activeOrder && canCancelCustomerOrder(activeOrder.status.code) && (
+          {isCancelDialogOpen &&
+            activeOrder &&
+            activeOrder.status.code === "waiting_assignment" && (
             <motion.div
               key="cancel-dialog"
               initial={{ opacity: 0 }}
@@ -947,7 +967,7 @@ function TrackOrderContent() {
                   تأكيد إلغاء الطلب
                 </h2>
                 <p className="mt-2 text-center text-sm text-gray-600">
-                  هل أنت متأكد من إلغاء الطلب؟
+                  هل أنت متأكد؟
                 </p>
                 {cancelError && (
                   <p role="alert" className="mt-3 text-center text-sm font-bold text-red-600">

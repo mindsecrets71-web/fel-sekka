@@ -38,6 +38,52 @@ test("accepts GPS coordinates together with selected areas for both endpoints", 
   assert.equal(createOrderSchema.safeParse(gpsOrder).success, true);
 });
 
+test("accepts the pickupLatitude and pickupLongitude API aliases", () => {
+  assert.equal(
+    createOrderSchema.safeParse({
+      pickupAreaId: 1,
+      pickupDetails: "",
+      pickupLatitude: 29.9,
+      pickupLongitude: 32.5,
+      dropoffAreaId: 2,
+      dropoffDetails: "",
+      dropoffLat: null,
+      dropoffLng: null,
+      orderDetails: "",
+    }).success,
+    true,
+  );
+  assert.equal(
+    createOrderSchema.safeParse({
+      ...baseOrder,
+      pickupLat: 29.9,
+      pickupLng: 32.5,
+      pickupLatitude: 29.9,
+      pickupLongitude: 32.5,
+    }).success,
+    true,
+  );
+  assert.equal(
+    createOrderSchema.safeParse({
+      ...baseOrder,
+      pickupLat: 29.9,
+      pickupLng: 32.5,
+      pickupLatitude: 91,
+      pickupLongitude: 32.5,
+    }).success,
+    false,
+  );
+  assert.equal(
+    createOrderSchema.safeParse({
+      ...baseOrder,
+      pickupLat: 29.9,
+      pickupLng: 32.5,
+      pickupLatitude: 29.9,
+    }).success,
+    false,
+  );
+});
+
 test("allows GPS and manual selection independently for either endpoint", () => {
   assert.equal(
     createOrderSchema.safeParse({

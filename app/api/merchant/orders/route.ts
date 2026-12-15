@@ -209,6 +209,10 @@ export async function POST(request: Request) {
                 pickupAreaId: pickupArea.id,
                 pickupAreaName: pickupArea.nameAr,
                 pickupAddress: null,
+                pickupLatitude:
+                  merchant.latitude === null ? null : Number(merchant.latitude),
+                pickupLongitude:
+                  merchant.longitude === null ? null : Number(merchant.longitude),
                 pickupLat: merchant.latitude,
                 pickupLng: merchant.longitude,
                 pickupSource: "gps",

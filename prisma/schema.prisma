@@ -198,6 +198,8 @@ model Order {
   orderNumber            String                   @unique
   pickupAreaName         String?
   pickupGovernorateName  String
+  pickupLatitude         Float?
+  pickupLongitude        Float?
   pickupLat              Decimal?                 @db.Decimal(10, 7)
   pickupLng              Decimal?                 @db.Decimal(10, 7)
   pickupSource           String
@@ -340,7 +342,7 @@ model Rating {
   courierId        String?
   createdAt        DateTime  @default(now())
   customerId       String
-  id               String    @id @default(uuid())
+  id               String    @id @default(cuid())
   orderId          String    @unique
   stars            Int?
   adminReply       String?
@@ -350,6 +352,8 @@ model Rating {
   customer         Customer  @relation(fields: [customerId], references: [id])
   order            Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   repliedByAdmin   Admin?    @relation(fields: [repliedByAdminId], references: [id])
+
+  @@index([courierId, createdAt])
 }
 
 model Feedback {

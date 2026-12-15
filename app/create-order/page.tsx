@@ -93,6 +93,12 @@ export default function CreateOrderPage() {
   const [activeOrderCheckAttempt, setActiveOrderCheckAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [locating, setLocating] = useState<LocationKind | null>(null);
+  const [pickupPin, setPickupPin] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [isLocatingPickupPin, setIsLocatingPickupPin] = useState(false);
+  const [pickupPinMessage, setPickupPinMessage] = useState("");
   const [gpsSuggestion, setGpsSuggestion] = useState<GpsSuggestion | null>(null);
   const [openAreaPicker, setOpenAreaPicker] = useState<LocationKind | null>(null);
   const [locationMessages, setLocationMessages] = useState<
@@ -543,6 +549,8 @@ export default function CreateOrderPage() {
     locationRequestId.current.pickup += 1;
     locationRequestId.current.dropoff += 1;
     setLocating(null);
+    const pickupPinToSwap = pickupPin;
+    setPickupPin(null);
     setFormData((current) => ({
       ...current,
       pickupAreaId: current.dropoffAreaId,
@@ -551,8 +559,8 @@ export default function CreateOrderPage() {
       pickupLng: current.dropoffLng,
       dropoffAreaId: current.pickupAreaId,
       dropoffDetails: current.pickupDetails,
-      dropoffLat: current.pickupLat,
-      dropoffLng: current.pickupLng,
+      dropoffLat: pickupPinToSwap?.latitude ?? current.pickupLat,
+      dropoffLng: pickupPinToSwap?.longitude ?? current.pickupLng,
     }));
     setAreaSearches((current) => ({
       pickup: current.dropoff,
@@ -572,6 +580,33 @@ export default function CreateOrderPage() {
     );
     setOpenAreaPicker(null);
     setFormError("");
+  }
+
+  function locatePickupPin() {
+    if (!navigator.geolocation) {
+      setPickupPinMessage("يمكنك المتابعة بدون تحديد الموقع الدقيق");
+      return;
+    }
+
+    setIsLocatingPickupPin(true);
+    setPickupPin(null);
+    setPickupPinMessage("");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setPickupPin({ latitude: coords.latitude, longitude: coords.longitude });
+        setPickupPinMessage("");
+        setIsLocatingPickupPin(false);
+      },
+      (error) => {
+        setPickupPinMessage(
+          error.code === error.PERMISSION_DENIED
+            ? "يمكنك المتابعة بدون تحديد الموقع الدقيق"
+            : "تعذر تحديد موقعك. يمكنك المتابعة بالمنطقة المختارة أو المحاولة مرة أخرى.",
+        );
+        setIsLocatingPickupPin(false);
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -601,10 +636,17 @@ export default function CreateOrderPage() {
     setIsSubmitting(true);
     try {
       const expectedFarePriceEgp = currentFareQuote.priceEgp;
-      const requestFingerprint = JSON.stringify({
+      const pickupLat = pickupPin?.latitude ?? formData.pickupLat;
+      const pickupLng = pickupPin?.longitude ?? formData.pickupLng;
+      const submissionData = {
         ...formData,
+        pickupLat,
+        pickupLng,
+        pickupLatitude: pickupLat,
+        pickupLongitude: pickupLng,
         expectedFarePriceEgp,
-      });
+      };
+      const requestFingerprint = JSON.stringify(submissionData);
       const idempotencyKey = getIdempotencyKey(requestFingerprint);
       const response = await fetch("/api/orders", {
         method: "POST",
@@ -612,7 +654,7 @@ export default function CreateOrderPage() {
           "Content-Type": "application/json",
           "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({ ...formData, expectedFarePriceEgp }),
+        body: JSON.stringify(submissionData),
       });
       const result: unknown = await response.json().catch(() => null);
 
@@ -856,6 +898,43 @@ export default function CreateOrderPage() {
               onLocate={() => locateArea("pickup")}
               onClearGps={() => clearGpsSuggestion("pickup")}
             />
+            <div className="mt-4 rounded-xl border border-teal-100 bg-teal-50/70 p-4">
+              <h3 className="text-sm font-extrabold text-gray-800">
+                تحديد موقع الاستلام بدقة <span className="font-normal text-gray-500">(اختياري)</span>
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-gray-600">
+                اختر المنطقة أعلاه، ويمكنك إضافة نقطة GPS للوصول إلى بابك مباشرة.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={locatePickupPin}
+                  disabled={isLocatingPickupPin}
+                  className="min-h-11 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white transition hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {isLocatingPickupPin ? "جارٍ تحديد موقعك..." : "📍 تحديد موقعي الحالي"}
+                </button>
+                {pickupPin ? (
+                  <button
+                    type="button"
+                    onClick={() => setPickupPin(null)}
+                    className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-gray-700 transition hover:bg-gray-50"
+                  >
+                    إزالة الموقع الدقيق
+                  </button>
+                ) : null}
+              </div>
+              {pickupPin ? (
+                <p dir="ltr" className="mt-3 text-left text-sm font-semibold text-teal-800">
+                  {pickupPin.latitude.toFixed(6)}, {pickupPin.longitude.toFixed(6)}
+                </p>
+              ) : null}
+              {pickupPinMessage ? (
+                <p role="status" className="mt-3 text-xs leading-5 text-gray-600">
+                  {pickupPinMessage}
+                </p>
+              ) : null}
+            </div>
             <label
               htmlFor="pickup-details"
               className="mt-4 block text-xs font-semibold text-gray-600"
@@ -1014,6 +1093,7 @@ export default function CreateOrderPage() {
             form="create-order-form"
             disabled={
               isSubmitting ||
+                isLocatingPickupPin ||
               !hasBothAreas ||
               currentFareQuote?.status !== "available"
             }

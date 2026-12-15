@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveCustomerAccess } from "@/lib/customer-session";
 import { isSameOriginRequest } from "@/lib/admin-auth";
-import { canCancelCustomerOrder } from "@/lib/order-workflow";
-import { prisma } from "@/lib/db";
+import { cancelCustomerOrder } from "@/lib/customer-order-cancellation";
 
 const cancelOrderSchema = z.object({ status: z.literal("cancelled") }).strict();
 
@@ -38,76 +37,21 @@ export async function PATCH(
       return NextResponse.json({ error: "طلب الإلغاء غير صالح." }, { status: 400 });
     }
 
-    const order = await prisma.order.findFirst({
-      where: { id: parsedId.data, customerId: access.customer.id },
-      select: {
-        id: true,
-        statusId: true,
-        status: { select: { code: true } },
-      },
-    });
-    if (!order) {
+    const result = await cancelCustomerOrder(parsedId.data, access.customer.id);
+    if (result.kind === "not-found") {
       return NextResponse.json({ error: "الطلب غير موجود ضمن طلبات حسابك." }, { status: 404 });
     }
-    if (!canCancelCustomerOrder(order.status.code)) {
+    if (result.kind === "not-cancellable") {
       return NextResponse.json(
-        { error: "لا يمكن إلغاء الطلب بعد بدء تنفيذه." },
+        { error: "الطلب اتسند لمندوب، مش ممكن الإلغاء" },
         { status: 409 },
       );
     }
-
-    const cancelledStatus = await prisma.orderStatus.findUnique({
-      where: { code: parsed.data.status },
-      select: { id: true, code: true, nameAr: true },
-    });
-    if (!cancelledStatus) {
+    if (result.kind === "not-configured") {
       return NextResponse.json({ error: "حالة إلغاء الطلب غير مهيأة." }, { status: 503 });
     }
 
-    const updated = await prisma.$transaction(async (transaction) => {
-      const result = await transaction.order.updateMany({
-        where: {
-          id: order.id,
-          customerId: access.customer.id,
-          statusId: order.statusId,
-        },
-        data: { statusId: cancelledStatus.id },
-      });
-      if (result.count !== 1) return false;
-
-      await transaction.orderStatusHistory.create({
-        data: {
-          orderId: order.id,
-          statusId: cancelledStatus.id,
-          note: "ألغى العميل الطلب",
-        },
-      });
-      await transaction.orderEvent.create({
-        data: {
-          orderId: order.id,
-          type: "STATUS_CHANGED",
-          actor: "CUSTOMER",
-          actorId: access.customer.id,
-          note: "ألغى العميل الطلب.",
-        },
-      });
-      await transaction.deliveryAssignment.updateMany({
-        where: { orderId: order.id, releasedAt: null },
-        data: { releasedAt: new Date() },
-      });
-      return true;
-    });
-
-    if (!updated) {
-      return NextResponse.json(
-        { error: "تغيرت حالة الطلب. حدّث الصفحة ثم حاول مرة أخرى." },
-        { status: 409 },
-      );
-    }
-
-    return NextResponse.json({
-      status: { code: cancelledStatus.code, nameAr: cancelledStatus.nameAr },
-    });
+    return NextResponse.json({ status: result.status });
   } catch (error) {
     console.error("Failed to cancel customer order:", error);
     return NextResponse.json({ error: "تعذر إلغاء الطلب." }, { status: 500 });

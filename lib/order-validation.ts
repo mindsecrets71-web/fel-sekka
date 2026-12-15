@@ -32,8 +32,10 @@ export const createOrderSchema = z
   .object({
     pickupAreaId: z.number().int().positive(),
     pickupDetails: z.string().trim().max(300),
-    pickupLat: z.number().min(-90).max(90).nullable(),
-    pickupLng: z.number().min(-180).max(180).nullable(),
+    pickupLat: z.number().min(-90).max(90).nullable().optional(),
+    pickupLng: z.number().min(-180).max(180).nullable().optional(),
+    pickupLatitude: z.number().min(-90).max(90).nullable().optional(),
+    pickupLongitude: z.number().min(-180).max(180).nullable().optional(),
     dropoffAreaId: z.number().int().positive(),
     dropoffDetails: z.string().trim().max(300),
     dropoffLat: z.number().min(-90).max(90).nullable(),
@@ -43,8 +45,39 @@ export const createOrderSchema = z
   })
   .strict()
   .refine(
-    ({ pickupAreaId, pickupLat, pickupLng, dropoffAreaId, dropoffLat, dropoffLng }) =>
-      isLocationSelectionValid(pickupAreaId, pickupLat, pickupLng) &&
-      isLocationSelectionValid(dropoffAreaId, dropoffLat, dropoffLng),
+    ({
+      pickupAreaId,
+      pickupLat,
+      pickupLng,
+      pickupLatitude,
+      pickupLongitude,
+      dropoffAreaId,
+      dropoffLat,
+      dropoffLng,
+    }) => {
+      const hasPickupAliases = pickupLatitude !== undefined || pickupLongitude !== undefined;
+      const hasLegacyPickupCoordinates = pickupLat !== undefined || pickupLng !== undefined;
+      const pickupCoordinatePairIsPresent = hasPickupAliases
+        ? pickupLatitude !== undefined && pickupLongitude !== undefined
+        : pickupLat !== undefined && pickupLng !== undefined;
+      const pickupCoordinatesAreConsistent =
+        !hasPickupAliases ||
+        !hasLegacyPickupCoordinates ||
+        (pickupLat !== undefined &&
+          pickupLng !== undefined &&
+          pickupLatitude === pickupLat &&
+          pickupLongitude === pickupLng);
+
+      return (
+        pickupCoordinatePairIsPresent &&
+        pickupCoordinatesAreConsistent &&
+        isLocationSelectionValid(
+          pickupAreaId,
+          (hasPickupAliases ? pickupLatitude : pickupLat) ?? null,
+          (hasPickupAliases ? pickupLongitude : pickupLng) ?? null,
+        ) &&
+        isLocationSelectionValid(dropoffAreaId, dropoffLat, dropoffLng)
+      );
+    },
     { message: "اختر منطقة نشطة لكل موقع، وأرسل إحداثيي GPS معًا عند استخدامه." },
   );

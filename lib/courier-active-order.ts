@@ -10,12 +10,17 @@ export async function getCourierActiveOrder(courierId: string) {
     select: {
       id: true,
       orderNumber: true,
+      createdAt: true,
       assignedAt: true,
       details: true,
       customerPhone: true,
       pickupGovernorateName: true,
       pickupAreaName: true,
       pickupAddress: true,
+      pickupLatitude: true,
+      pickupLongitude: true,
+      pickupLat: true,
+      pickupLng: true,
       dropoffGovernorateName: true,
       dropoffAreaName: true,
       dropoffAddress: true,
@@ -35,6 +40,7 @@ export async function getCourierActiveOrder(courierId: string) {
     ? {
         id: order.id,
         orderNumber: order.orderNumber,
+        createdAt: order.createdAt.toISOString(),
         assignedAt: (
           order.assignedAt ?? order.assignments[0]?.assignedAt
         )?.toISOString() ?? null,
@@ -43,6 +49,14 @@ export async function getCourierActiveOrder(courierId: string) {
           name: order.customer.fullName ?? "عميل",
           phone: order.customerPhone ?? order.customer.phone,
         },
+        pickupLatitude:
+          order.pickupLatitude ??
+          (order.pickupLat === null ? null : Number(order.pickupLat)),
+        pickupLongitude:
+          order.pickupLongitude ??
+          (order.pickupLng === null ? null : Number(order.pickupLng)),
+        pickupAreaName: order.pickupAreaName,
+        governorateName: order.pickupGovernorateName,
         pickupAddress: [
           order.pickupAddress,
           order.pickupAreaName,

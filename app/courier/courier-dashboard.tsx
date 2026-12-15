@@ -13,7 +13,12 @@ type CourierProfile = {
 type CourierOrder = {
   id: string;
   orderNumber: string;
+  createdAt: string;
   customer: { name: string; phone: string };
+  pickupLatitude: number | null;
+  pickupLongitude: number | null;
+  pickupAreaName: string | null;
+  governorateName: string;
   pickupAddress: string;
   dropoffAddress: string;
   details: string | null;
@@ -48,8 +53,14 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
   if (
     typeof value.id !== "string" ||
     typeof value.orderNumber !== "string" ||
+    typeof value.createdAt !== "string" ||
+    !Number.isFinite(Date.parse(value.createdAt)) ||
     typeof value.customer.name !== "string" ||
     typeof value.customer.phone !== "string" ||
+    !(typeof value.pickupLatitude === "number" || value.pickupLatitude === null) ||
+    !(typeof value.pickupLongitude === "number" || value.pickupLongitude === null) ||
+    !(typeof value.pickupAreaName === "string" || value.pickupAreaName === null) ||
+    typeof value.governorateName !== "string" ||
     typeof value.pickupAddress !== "string" ||
     typeof value.dropoffAddress !== "string" ||
     !(typeof value.details === "string" || value.details === null)
@@ -60,7 +71,12 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
   return {
     id: value.id,
     orderNumber: value.orderNumber,
+    createdAt: value.createdAt,
     customer: { name: value.customer.name, phone: value.customer.phone },
+    pickupLatitude: value.pickupLatitude,
+    pickupLongitude: value.pickupLongitude,
+    pickupAreaName: value.pickupAreaName,
+    governorateName: value.governorateName,
     pickupAddress: value.pickupAddress,
     dropoffAddress: value.dropoffAddress,
     details: value.details,
@@ -87,6 +103,35 @@ function parseActiveCourierOrder(value: unknown): ActiveCourierOrder | null {
   };
 }
 
+function getPickupDirectionsUrl(order: CourierOrder) {
+  const hasCoordinates =
+    order.pickupLatitude !== null &&
+    order.pickupLongitude !== null &&
+    Number.isFinite(order.pickupLatitude) &&
+    Number.isFinite(order.pickupLongitude) &&
+    order.pickupLatitude >= -90 &&
+    order.pickupLatitude <= 90 &&
+    order.pickupLongitude >= -180 &&
+    order.pickupLongitude <= 180;
+  const destination = hasCoordinates
+    ? `${order.pickupLatitude},${order.pickupLongitude}`
+    : [order.pickupAreaName, order.governorateName].filter(Boolean).join("، ");
+  if (!destination) return null;
+
+  const destinationParameter = hasCoordinates
+    ? destination
+    : encodeURIComponent(destination);
+  return `https://www.google.com/maps/dir/?api=1&destination=${destinationParameter}&travelmode=driving`;
+}
+
+function getTimeSinceCreated(createdAt: string, now: number) {
+  const elapsedMinutes = Math.max(
+    0,
+    Math.floor((now - Date.parse(createdAt)) / 60_000),
+  );
+  return elapsedMinutes === 0 ? "منذ أقل من دقيقة" : `منذ ${elapsedMinutes} دقيقة`;
+}
+
 function getErrorMessage(value: unknown, fallback: string) {
   if (
     typeof value === "object" &&
@@ -105,11 +150,16 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [error, setError] = useState("");
   const [presenceError, setPresenceError] = useState("");
   const [openOrders, setOpenOrders] = useState<CourierOrder[]>([]);
+  const [openOrdersSearch, setOpenOrdersSearch] = useState("");
   const [activeOrder, setActiveOrder] = useState<ActiveCourierOrder | null>(null);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [acceptingOrderId, setAcceptingOrderId] = useState<string | null>(null);
   const [phoneCopyMessage, setPhoneCopyMessage] = useState("");
+  const [addressCopyMessage, setAddressCopyMessage] = useState<{
+    orderId: string;
+    message: string;
+  } | null>(null);
   const [isReporting, setIsReporting] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [reportReasonCode, setReportReasonCode] =
@@ -177,7 +227,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       setOpenOrders(nextActiveOrder ? [] : validOpenOrders);
       setOrdersError("");
     } catch (loadError) {
-      setOpenOrders([]);
       setOrdersError(
         loadError instanceof Error ? loadError.message : "تعذر تحميل الطلبات.",
       );
@@ -267,10 +316,13 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   }, [refreshStats]);
 
   useEffect(() => {
-    if (!hasActiveOrder) return;
-    const intervalId = window.setInterval(() => setNow(Date.now()), 1_000);
+    if (!hasActiveOrder && openOrders.length === 0) return;
+    const intervalId = window.setInterval(
+      () => setNow(Date.now()),
+      hasActiveOrder ? 1_000 : 30_000,
+    );
     return () => window.clearInterval(intervalId);
-  }, [hasActiveOrder]);
+  }, [hasActiveOrder, openOrders.length]);
 
   async function toggleAvailability() {
     setIsUpdating(true);
@@ -312,6 +364,18 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       setPhoneCopyMessage("تم نسخ الرقم.");
     } catch {
       setPhoneCopyMessage("تعذر نسخ الرقم من هذا المتصفح.");
+    }
+  }
+
+  async function copyPickupAddress(order: CourierOrder) {
+    try {
+      await navigator.clipboard.writeText(order.pickupAddress);
+      setAddressCopyMessage({ orderId: order.id, message: "تم نسخ العنوان." });
+    } catch {
+      setAddressCopyMessage({
+        orderId: order.id,
+        message: "تعذر نسخ العنوان من هذا المتصفح.",
+      });
     }
   }
 
@@ -357,6 +421,17 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       setIsReporting(false);
     }
   }
+
+  const filteredOpenOrders = openOrders.filter((order) => {
+    const query = openOrdersSearch.trim().toLocaleLowerCase("ar");
+    if (!query) return true;
+    return [
+      order.orderNumber,
+      order.customer.name,
+      order.pickupAreaName ?? "",
+      order.governorateName,
+    ].some((value) => value.toLocaleLowerCase("ar").includes(query));
+  });
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10" dir="rtl">
@@ -436,6 +511,30 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 <div><dt className="font-bold">مكان التسليم</dt><dd>{activeOrder.dropoffAddress}</dd></div>
                 <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
               </dl>
+              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {getPickupDirectionsUrl(activeOrder) ? (
+                  <a
+                    href={getPickupDirectionsUrl(activeOrder) ?? undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-12 items-center justify-center rounded-xl border border-teal-700 bg-white px-4 text-sm font-extrabold text-teal-800 transition hover:bg-teal-50"
+                  >
+                    فتح موقع العميل / الاتجاهات
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void copyPickupAddress(activeOrder)}
+                  className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  نسخ العنوان
+                </button>
+              </div>
+              {addressCopyMessage?.orderId === activeOrder.id ? (
+                <p role="status" className="mt-2 text-sm text-slate-600">
+                  {addressCopyMessage.message}
+                </p>
+              ) : null}
               <a
                 href={`tel:${activeOrder.customer.phone.replace(/[^\d+]/g, "")}`}
                 className="mt-5 flex min-h-14 w-full items-center justify-center rounded-xl bg-teal-700 px-5 text-lg font-extrabold text-white transition hover:bg-teal-800"
@@ -583,17 +682,38 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
         ) : (
           <section className="mt-8">
             <h2 className="text-xl font-extrabold text-slate-900">الطلبات المتاحة</h2>
+            <label htmlFor="open-orders-search" className="mt-4 block text-sm font-semibold text-slate-700">
+              البحث برقم الطلب أو اسم العميل أو المنطقة
+              <input
+                id="open-orders-search"
+                type="search"
+                value={openOrdersSearch}
+                onChange={(event) => setOpenOrdersSearch(event.target.value)}
+                placeholder="اكتب رقم الطلب أو الاسم أو المنطقة"
+                className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+              />
+            </label>
             {ordersError ? (
-              <p role="alert" className="mt-4 text-sm font-semibold text-red-700">{ordersError}</p>
-            ) : isLoadingOrders ? (
+              <p role="status" className="mt-4 text-sm font-semibold text-amber-700">{ordersError}</p>
+            ) : null}
+            {isLoadingOrders && openOrders.length === 0 ? (
               <p className="mt-4 text-sm text-slate-500">جارٍ تحميل الطلبات...</p>
-            ) : openOrders.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">لا توجد طلبات متاحة حاليًا.</p>
+            ) : filteredOpenOrders.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                {openOrders.length > 0
+                  ? "لا توجد طلبات تطابق البحث."
+                  : "لا توجد طلبات متاحة حاليًا."}
+              </p>
             ) : (
-              <div className="mt-4 space-y-4">
-                {openOrders.map((order) => (
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {filteredOpenOrders.map((order) => (
                   <article key={order.id} className="rounded-2xl border border-slate-200 p-5">
-                    <h3 className="font-extrabold text-slate-900">طلب رقم {order.orderNumber}</h3>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h3 className="font-extrabold text-slate-900">طلب رقم {order.orderNumber}</h3>
+                      <span className="text-xs font-semibold text-slate-500">
+                        {getTimeSinceCreated(order.createdAt, now)}
+                      </span>
+                    </div>
                     <dl className="mt-4 space-y-3 text-sm text-slate-700">
                       <div><dt className="font-bold">اسم العميل</dt><dd>{order.customer.name}</dd></div>
                       <div><dt className="font-bold">رقم الهاتف</dt><dd dir="ltr" className="text-right">{order.customer.phone}</dd></div>
@@ -601,6 +721,30 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                       <div><dt className="font-bold">مكان التسليم</dt><dd>{order.dropoffAddress}</dd></div>
                       <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{order.details || "لا توجد تفاصيل إضافية."}</dd></div>
                     </dl>
+                    <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {getPickupDirectionsUrl(order) ? (
+                        <a
+                          href={getPickupDirectionsUrl(order) ?? undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-h-11 w-full items-center justify-center rounded-xl border border-teal-700 px-4 text-sm font-extrabold text-teal-800 transition hover:bg-teal-50"
+                        >
+                          فتح موقع العميل / الاتجاهات
+                        </a>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => void copyPickupAddress(order)}
+                        className="min-h-11 w-full rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        نسخ العنوان
+                      </button>
+                    </div>
+                    {addressCopyMessage?.orderId === order.id ? (
+                      <p role="status" className="mt-2 text-sm text-slate-600">
+                        {addressCopyMessage.message}
+                      </p>
+                    ) : null}
                     <button
                       type="button"
                       onClick={async () => {

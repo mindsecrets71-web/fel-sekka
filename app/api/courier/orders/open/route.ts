@@ -39,11 +39,16 @@ export async function GET() {
       select: {
         id: true,
         orderNumber: true,
+        createdAt: true,
         details: true,
         customerPhone: true,
         pickupGovernorateName: true,
         pickupAreaName: true,
         pickupAddress: true,
+        pickupLatitude: true,
+        pickupLongitude: true,
+        pickupLat: true,
+        pickupLng: true,
         dropoffGovernorateName: true,
         dropoffAreaName: true,
         dropoffAddress: true,
@@ -57,10 +62,19 @@ export async function GET() {
         orders: orders.map((order) => ({
           id: order.id,
           orderNumber: order.orderNumber,
+          createdAt: order.createdAt.toISOString(),
           customer: {
             name: order.customer.fullName ?? "عميل",
             phone: order.customerPhone ?? order.customer.phone,
           },
+          pickupLatitude:
+            order.pickupLatitude ??
+            (order.pickupLat === null ? null : Number(order.pickupLat)),
+          pickupLongitude:
+            order.pickupLongitude ??
+            (order.pickupLng === null ? null : Number(order.pickupLng)),
+          pickupAreaName: order.pickupAreaName,
+          governorateName: order.pickupGovernorateName,
           pickupAddress: [
             order.pickupAddress,
             order.pickupAreaName,

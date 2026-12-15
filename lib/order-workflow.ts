@@ -95,9 +95,5 @@ export function canSubmitOrderRating(statusCode: string, alreadyRated: boolean) 
 }
 
 export function canCancelCustomerOrder(statusCode: string) {
-  return (
-    statusCode === "received" ||
-    statusCode === "waiting_assignment" ||
-    statusCode === "reviewing"
-  );
+  return statusCode === "waiting_assignment";
 }

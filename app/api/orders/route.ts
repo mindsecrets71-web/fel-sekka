@@ -295,8 +295,14 @@ export async function POST(request: Request) {
       pickupAreaId: pickupArea.id,
       pickupArea: pickupArea.nameAr,
       pickupDetails: parsed.data.pickupDetails || null,
-      pickupLat: parsed.data.pickupLat,
-      pickupLng: parsed.data.pickupLng,
+      pickupLat:
+        parsed.data.pickupLatitude !== undefined
+          ? parsed.data.pickupLatitude
+          : parsed.data.pickupLat ?? null,
+      pickupLng:
+        parsed.data.pickupLongitude !== undefined
+          ? parsed.data.pickupLongitude
+          : parsed.data.pickupLng ?? null,
       dropoffAreaId: dropoffArea.id,
       dropoffArea: dropoffArea.nameAr,
       dropoffDetails: parsed.data.dropoffDetails || null,
@@ -413,6 +419,8 @@ export async function POST(request: Request) {
                 pickupAreaId: orderInput.pickupAreaId,
                 pickupAreaName: orderInput.pickupArea,
                 pickupAddress: orderInput.pickupDetails,
+                pickupLatitude: orderInput.pickupLat,
+                pickupLongitude: orderInput.pickupLng,
                 pickupLat: orderInput.pickupLat,
                 pickupLng: orderInput.pickupLng,
                 pickupSource: orderInput.pickupLat === null ? "manual" : "gps",

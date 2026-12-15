@@ -20,10 +20,10 @@ test("recognizes terminal statuses and the database final-status flag", () => {
   assert.equal(isFinalCustomerOrderStatus("custom_final", true), true);
 });
 
-test("allows cancellation only before pickup begins", () => {
-  assert.equal(canCancelCustomerOrder("received"), true);
+test("allows cancellation only while waiting for courier assignment", () => {
+  assert.equal(canCancelCustomerOrder("received"), false);
   assert.equal(canCancelCustomerOrder("waiting_assignment"), true);
-  assert.equal(canCancelCustomerOrder("reviewing"), true);
+  assert.equal(canCancelCustomerOrder("reviewing"), false);
   assert.equal(canCancelCustomerOrder("picking_up"), false);
   assert.equal(canCancelCustomerOrder("picked_up"), false);
   assert.equal(canCancelCustomerOrder("shipped"), false);
@@ -60,10 +60,10 @@ test("maps legacy in-progress statuses without rewriting stored history", () => 
   assert.equal(canAdvanceOrderStatus("reviewing", "delivered"), false);
 });
 
-test("shows four customer stages and maps legacy statuses into them", () => {
+test("shows current customer stages and maps legacy statuses into them", () => {
   assert.deepEqual(
     CUSTOMER_ORDER_STATUS_STEPS.map(({ code }) => code),
-    ["received", "picking_up", "picked_up", "delivered"],
+    ["received", "assigned", "delivered"],
   );
   assert.equal(getCustomerOrderStageIndex("waiting_courier"), 1);
   assert.equal(getCustomerOrderStageIndex("courier_assigned"), 1);
@@ -71,16 +71,17 @@ test("shows four customer stages and maps legacy statuses into them", () => {
     getCustomerOrderStatusLabel("courier_assigned"),
     "جاري الاستلام",
   );
-  assert.equal(getCustomerOrderStageIndex("picked_up"), 2);
-  assert.equal(getCustomerOrderStageIndex("in_transit"), 2);
+  assert.equal(getCustomerOrderStageIndex("picked_up"), -1);
+  assert.equal(getCustomerOrderStageIndex("in_transit"), 1);
   assert.equal(getCustomerOrderStageIndex("reviewing"), 1);
-  assert.equal(getCustomerOrderStageIndex("delivering"), 2);
+  assert.equal(getCustomerOrderStageIndex("delivering"), 1);
   assert.equal(getCustomerOrderStageIndex("cancelled"), -1);
 });
 
-test("uses customer-facing labels for every admin workflow state", () => {
+test("uses customer-facing labels for mapped workflow states", () => {
   for (const step of ORDER_STATUS_STEPS) {
-    assert.equal(step.label, getCustomerOrderStatusLabel(step.code));
+    const expectedLabel = step.code === "picked_up" ? null : step.label;
+    assert.equal(getCustomerOrderStatusLabel(step.code), expectedLabel);
   }
 });
 
@@ -90,7 +91,7 @@ test("maps dispatch statuses for customer progress and cancellation", () => {
   assert.equal(getCustomerOrderStatusLabel("waiting_assignment"), "جاري البحث عن مندوب...");
   assert.equal(
     getCustomerOrderStatusLabel("assigned"),
-    "تم تعيين مندوب، في انتظار تأكيده",
+    "جاري الاستلام",
   );
   assert.equal(
     getCustomerOrderStatusLabel("awaiting_customer"),
