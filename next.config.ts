@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  outputFileTracingExcludes: {
+    "/api/**": ["./public/**", "./prisma/**/*.map", "**/*.test.*"],
+    "/*": ["./public/**", "./prisma/**/*.map", "**/*.test.*"],
+  },
   async headers() {
     return [
       {
