@@ -246,9 +246,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [notificationMessage, setNotificationMessage] = useState("");
   const [isEnablingNotifications, setIsEnablingNotifications] = useState(false);
   const [newOrderToast, setNewOrderToast] = useState("");
-  const [locationMessage, setLocationMessage] = useState("");
-  const [locationSharingPausedOrderId, setLocationSharingPausedOrderId] =
-    useState<string | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const reportEligibleAt =
     activeOrder?.assignedAt === null || activeOrder?.assignedAt === undefined
@@ -263,8 +260,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       ? Math.max(1, Math.ceil(Math.max(0, reportEligibleAt - now) / 60_000))
       : null;
   const hasActiveOrder = activeOrder !== null;
-  const activeOrderId = activeOrder?.id ?? null;
-  const activeOrderStatusCode = activeOrder?.status.code ?? null;
 
   const playNewOrderTone = useCallback(async () => {
     try {
@@ -406,7 +401,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
 
   useEffect(() => {
     const initialTimeoutId = window.setTimeout(() => void refreshOrders(), 0);
-    const intervalId = window.setInterval(() => void refreshOrders(), 10_000);
+    const intervalId = window.setInterval(() => void refreshOrders(), 20_000);
     return () => {
       window.clearTimeout(initialTimeoutId);
       window.clearInterval(intervalId);
@@ -456,82 +451,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     const timeoutId = window.setTimeout(() => setNewOrderToast(""), 5_000);
     return () => window.clearTimeout(timeoutId);
   }, [newOrderToast]);
-
-  useEffect(() => {
-    if (
-      !activeOrderId ||
-      locationSharingPausedOrderId === activeOrderId ||
-      !["assigned", "awaiting_customer"].includes(activeOrderStatusCode ?? "")
-    ) {
-      return;
-    }
-    if (!("geolocation" in navigator)) {
-      const timeoutId = window.setTimeout(
-        () => setLocationMessage("الموقع غير مدعوم في هذا المتصفح."),
-        0,
-      );
-      return () => window.clearTimeout(timeoutId);
-    }
-    if (!activeOrderId) {
-      return;
-    }
-
-    let active = true;
-    let intervalId: number | null = null;
-
-    const sendLocation = () => {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          if (!active) return;
-          try {
-            const response = await fetch("/api/courier/location", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                orderId: activeOrderId,
-                lat: position.coords.latitude,
-                lng: position.coords.longitude,
-              }),
-            });
-            if (!response.ok) {
-              throw new Error("تعذر تحديث موقع الطلب.");
-            }
-            setLocationMessage("📍 جاري مشاركة موقعك مع الإدارة");
-          } catch (error) {
-            setLocationMessage(
-              error instanceof Error
-                ? error.message
-                : "تعذر مشاركة موقعك مع الإدارة.",
-            );
-          }
-        },
-        (error) => {
-          if (!active) return;
-          setLocationMessage(
-            error.code === error.PERMISSION_DENIED
-              ? "تم رفض إذن الموقع. فعّل الموقع من إعدادات المتصفح."
-              : "تعذر تحديد موقعك الحالي.",
-          );
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 15_000,
-          maximumAge: 10_000,
-        },
-      );
-    };
-
-    sendLocation();
-    intervalId = window.setInterval(sendLocation, 20_000);
-    return () => {
-      active = false;
-      if (intervalId !== null) window.clearInterval(intervalId);
-    };
-  }, [
-    activeOrderId,
-    activeOrderStatusCode,
-    locationSharingPausedOrderId,
-  ]);
 
   async function enableNotifications() {
     setIsEnablingNotifications(true);
@@ -677,7 +596,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
         throw new Error(getErrorMessage(data, "تعذر تسجيل نتيجة التوصيل."));
       }
 
-      setLocationSharingPausedOrderId(activeOrder.id);
       setActiveOrder(null);
       setOpenOrders([]);
       setIsReportModalOpen(false);
@@ -756,19 +674,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
             className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-extrabold text-emerald-800"
           >
             {newOrderToast}
-          </p>
-        ) : null}
-
-        {activeOrderId &&
-        ["assigned", "awaiting_customer"].includes(
-          activeOrderStatusCode ?? "",
-        ) &&
-        locationMessage ? (
-          <p
-            role="status"
-            className="mt-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-semibold text-sky-900"
-          >
-            {locationMessage}
           </p>
         ) : null}
 

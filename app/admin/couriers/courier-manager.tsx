@@ -9,7 +9,6 @@ import {
   CirclePause,
   KeyRound,
   LoaderCircle,
-  MapPinned,
   PackageCheck,
   Plus,
   Power,
@@ -332,13 +331,6 @@ export default function CourierManager() {
           <p className="mt-2 max-w-2xl text-sm leading-7 text-teal-50">
             أنشئ حسابات المندوبين، تابع نشاطهم، وتحكم في تفعيل الحسابات وكلمات المرور.
           </p>
-          <Link
-            href="/admin/couriers/map"
-            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-teal-900 hover:bg-teal-50"
-          >
-            <MapPinned aria-hidden="true" className="h-5 w-5" />
-            خريطة المندوبين النشطين
-          </Link>
         </header>
 
         <section className="mt-6">

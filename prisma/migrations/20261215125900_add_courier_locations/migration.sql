@@ -1,7 +1,7 @@
 CREATE TABLE "CourierLocation" (
     "id" TEXT NOT NULL,
     "courierId" TEXT NOT NULL,
-    "orderId" TEXT NOT NOT NULL,
+    "orderId" TEXT NOT NULL,
     "lat" DOUBLE PRECISION NOT NULL,
     "lng" DOUBLE PRECISION NOT NULL,
     "updatedAt" TIMESTAMP(3) NOT NULL,
