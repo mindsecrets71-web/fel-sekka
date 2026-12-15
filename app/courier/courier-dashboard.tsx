@@ -607,7 +607,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     {activeOrder.customer.phone}
                   </dd>
                 </div>
-                <div><dt className="font-bold">مكان الاستلام</dt><dd>{activeOrder.pickupAddress}</dd></div>
                 <div>
                   <dt className="font-bold">منطقة الاستلام</dt>
                   <dd>{getRegionName(activeOrder.pickupAreaName, activeOrder.governorateName)}</dd>
@@ -619,7 +618,6 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     </dd>
                   ) : null}
                 </div>
-                <div><dt className="font-bold">مكان التسليم</dt><dd>{activeOrder.dropoffAddress}</dd></div>
                 <div>
                   <dt className="font-bold">منطقة التسليم</dt>
                   <dd>{getRegionName(activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName)}</dd>
