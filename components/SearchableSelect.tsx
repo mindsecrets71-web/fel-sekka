@@ -29,7 +29,7 @@ type SearchableSelectProps = {
   locateDisabled?: boolean;
   locateDisabledHint?: string;
   showLocateButton?: boolean;
-  tone?: "teal" | "green" | "blue";
+  tone?: "teal" | "green" | "blue" | "neutral" | "error";
   hasGpsSuggestion?: boolean;
   emptyMessage?: string;
   message?: { kind: "success" | "error"; text: string } | null;
@@ -83,6 +83,9 @@ export default function SearchableSelect({
       ring: "ring-teal-100 focus-within:ring-teal-100",
       locate: "bg-teal-50 text-teal-700 hover:bg-teal-100",
       selected: "bg-teal-50 font-bold text-teal-800",
+      inputText: "text-emerald-700",
+      check: "text-emerald-600",
+      helper: "text-emerald-700",
     },
     green: {
       border: "border-emerald-500",
@@ -90,6 +93,9 @@ export default function SearchableSelect({
       ring: "ring-emerald-100 focus-within:ring-emerald-100",
       locate: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
       selected: "bg-emerald-50 font-bold text-emerald-800",
+      inputText: "text-emerald-700",
+      check: "text-emerald-600",
+      helper: "text-emerald-700",
     },
     blue: {
       border: "border-sky-500",
@@ -97,6 +103,29 @@ export default function SearchableSelect({
       ring: "ring-sky-100 focus-within:ring-sky-100",
       locate: "bg-sky-50 text-sky-700 hover:bg-sky-100",
       selected: "bg-sky-50 font-bold text-sky-800",
+      inputText: "text-sky-700",
+      check: "text-sky-600",
+      helper: "text-sky-700",
+    },
+    neutral: {
+      border: "border-gray-300",
+      focusBorder: "focus-within:border-gray-400",
+      ring: "ring-gray-100 focus-within:ring-gray-100",
+      locate: "bg-gray-100 text-gray-600 hover:bg-gray-200",
+      selected: "bg-gray-100 font-bold text-gray-800",
+      inputText: "text-gray-700",
+      check: "text-gray-500",
+      helper: "text-gray-600",
+    },
+    error: {
+      border: "border-red-500",
+      focusBorder: "focus-within:border-red-500",
+      ring: "ring-red-100 focus-within:ring-red-100",
+      locate: "bg-red-50 text-red-700 hover:bg-red-100",
+      selected: "bg-red-50 font-bold text-red-800",
+      inputText: "text-red-700",
+      check: "text-red-600",
+      helper: "text-red-700",
     },
   }[tone];
 
@@ -148,7 +177,9 @@ export default function SearchableSelect({
         className={`flex min-h-14 items-center gap-2 rounded-xl border bg-white px-3 transition focus-within:ring-4 ${
           isOpen
             ? `${toneClasses.border} ${toneClasses.ring}`
-            : `border-gray-200 ${toneClasses.focusBorder} ${toneClasses.ring}`
+            : tone === "green" || tone === "error"
+              ? `${toneClasses.border} ${toneClasses.focusBorder} ${toneClasses.ring}`
+              : `border-gray-200 ${toneClasses.focusBorder} ${toneClasses.ring}`
         }`}
       >
         <Search aria-hidden="true" className="h-5 w-5 shrink-0 text-gray-400" />
@@ -178,7 +209,7 @@ export default function SearchableSelect({
             }
           }}
           className={`min-w-0 flex-1 bg-transparent py-3 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-gray-400 disabled:cursor-not-allowed ${
-            awaitingAreaSelection ? "text-emerald-700" : "text-gray-900"
+            awaitingAreaSelection ? toneClasses.inputText : "text-gray-900"
           }`}
         />
         {showClearButton && (
@@ -196,7 +227,7 @@ export default function SearchableSelect({
         {awaitingAreaSelection && (
           <Check
             aria-label="تم تحديد الموقع"
-            className="h-4 w-4 shrink-0 text-emerald-600"
+            className={`h-4 w-4 shrink-0 ${toneClasses.check}`}
           />
         )}
         {showLocateButton && (
@@ -237,7 +268,7 @@ export default function SearchableSelect({
       </div>
 
       {awaitingAreaSelection && (
-        <p className="mt-1.5 text-xs font-medium text-emerald-700">
+        <p className={`mt-1.5 text-xs font-medium ${toneClasses.helper}`}>
           تم جلب موقعك. اختر منطقتك من القائمة
         </p>
       )}

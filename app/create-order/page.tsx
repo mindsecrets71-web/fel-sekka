@@ -25,6 +25,7 @@ type Area = {
 };
 type LocationKind = "pickup" | "dropoff";
 type PickupMethod = "area" | "gps";
+type LocationState = "neutral" | "success" | "error";
 type AreaSearch = Record<LocationKind, string>;
 type LocationMessage = {
   kind: "error";
@@ -40,6 +41,32 @@ type FareQuote =
   | { pairKey: string; status: "unavailable"; message: string };
 const SUEZ_GOVERNORATE_NAME = "السويس";
 const idempotencyStorageKey = "fel-sekka:create-order";
+const locationStateClasses: Record<
+  LocationState,
+  { header: string; selectedTab: string; panel: string; action: string; location: string }
+> = {
+  neutral: {
+    header: "bg-gray-100 text-gray-500",
+    selectedTab: "border-gray-300 bg-white text-gray-700 shadow-sm",
+    panel: "border-gray-200 bg-gray-50",
+    action: "bg-gray-700 hover:bg-gray-800",
+    location: "text-gray-700",
+  },
+  success: {
+    header: "bg-emerald-50 text-emerald-700",
+    selectedTab: "border-emerald-500 bg-emerald-50 text-emerald-800",
+    panel: "border-emerald-100 bg-emerald-50/60",
+    action: "bg-emerald-700 hover:bg-emerald-800",
+    location: "text-emerald-800",
+  },
+  error: {
+    header: "bg-red-50 text-red-700",
+    selectedTab: "border-red-500 bg-red-50 text-red-800",
+    panel: "border-red-100 bg-red-50",
+    action: "bg-red-600 hover:bg-red-700",
+    location: "text-red-700",
+  },
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -125,6 +152,9 @@ export default function CreateOrderPage() {
   });
   const [fareQuote, setFareQuote] = useState<FareQuote | null>(null);
   const [formError, setFormError] = useState("");
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+  const [pickupTouched, setPickupTouched] = useState(false);
+  const [dropoffTouched, setDropoffTouched] = useState(false);
   const locationRequestId = useRef<Record<LocationKind, number>>({
     pickup: 0,
     dropoff: 0,
@@ -164,6 +194,30 @@ export default function CreateOrderPage() {
   const dropoffArea = areas.find((area) => area.id === formData.dropoffAreaId) ?? null;
   const hasPickupLocation =
     pickupMethod === "gps" ? pickupPin !== null : formData.pickupAreaId !== null;
+  const pickupIsComplete = hasPickupLocation && pickupArea !== null;
+  const dropoffIsComplete =
+    formData.dropoffAreaId !== null && dropoffArea !== null;
+  const pickupHasError =
+    !pickupIsComplete &&
+    (locationMessages.pickup !== null ||
+      (pickupPinMessage.length > 0 && gpsPickupArea === null) ||
+      ((pickupTouched || hasAttemptedSubmit) && !isLocatingPickupPin));
+  const dropoffHasError =
+    !dropoffIsComplete &&
+    (locationMessages.dropoff !== null ||
+      ((dropoffTouched || hasAttemptedSubmit) && locating !== "dropoff"));
+  const pickupState: LocationState = pickupIsComplete
+    ? "success"
+    : pickupHasError
+      ? "error"
+      : "neutral";
+  const dropoffState: LocationState = dropoffIsComplete
+    ? "success"
+    : dropoffHasError
+      ? "error"
+      : "neutral";
+  const pickupTone = pickupState === "success" ? "green" : pickupState;
+  const dropoffTone = dropoffState === "success" ? "green" : dropoffState;
   const hasBothAreas = pickupArea !== null && dropoffArea !== null;
   const farePairKey = hasBothAreas
     ? `${pickupArea.id}:${dropoffArea.id}`
@@ -373,6 +427,8 @@ export default function CreateOrderPage() {
   const updateArea = useCallback(
     (kind: LocationKind, areaId: number | null) => {
       locationRequestId.current[kind] += 1;
+      if (kind === "pickup") setPickupTouched(true);
+      else setDropoffTouched(true);
       setLocating((current) => (current === kind ? null : current));
       setFormError("");
 
@@ -411,6 +467,9 @@ export default function CreateOrderPage() {
     query: string,
     source: "input" | "selection",
   ) {
+    if (kind === "pickup") setPickupTouched(true);
+    else setDropoffTouched(true);
+
     if (source === "input" && gpsSuggestion?.kind === kind && query !== gpsSuggestion.query) {
       setGpsSuggestion(null);
       setLocationMessages((current) => ({ ...current, [kind]: null }));
@@ -429,6 +488,8 @@ export default function CreateOrderPage() {
   }
 
   function clearGpsSuggestion(kind: LocationKind) {
+    if (kind === "pickup") setPickupTouched(true);
+    else setDropoffTouched(true);
     locationRequestId.current[kind] += 1;
     setLocating((current) => (current === kind ? null : current));
     setGpsSuggestion((current) => (current?.kind === kind ? null : current));
@@ -647,6 +708,7 @@ export default function CreateOrderPage() {
   }
 
   function selectPickupMethod(method: PickupMethod) {
+    setPickupTouched(true);
     if (method === "gps" && dropoffGpsInUse) {
       setPickupPinMessage(
         "تم تحديد موقعك في التسليم. أزل الموقع منه أولًا لتحديد موقع الاستلام.",
@@ -680,6 +742,7 @@ export default function CreateOrderPage() {
   }
 
   function selectDropoffMethod(method: PickupMethod) {
+    setDropoffTouched(true);
     if (method === "gps" && pickupGpsInUse) {
       setLocationMessages((current) => ({
         ...current,
@@ -812,6 +875,7 @@ export default function CreateOrderPage() {
   }
 
   function clearPickupPin() {
+    setPickupTouched(true);
     locationRequestId.current.pickup += 1;
     setIsLocatingPickupPin(false);
     setPickupPin(null);
@@ -840,6 +904,7 @@ export default function CreateOrderPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
+    setHasAttemptedSubmit(true);
 
     if (hasActiveOrder) {
       setFormError("لديك طلب قيد التنفيذ. يرجى الانتظار حتى يكتمل أو يتم إلغاؤه.");
@@ -1095,7 +1160,7 @@ export default function CreateOrderPage() {
             className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6"
           >
             <div className="mb-4 flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${locationStateClasses[pickupState].header}`}>
                 <MapPin aria-hidden="true" className="h-5 w-5" />
               </span>
               <div>
@@ -1131,9 +1196,9 @@ export default function CreateOrderPage() {
                     aria-pressed={selected}
                     disabled={method === "gps" && dropoffGpsInUse}
                     onClick={() => selectPickupMethod(method)}
-                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gray-200 disabled:cursor-not-allowed disabled:opacity-50 ${
                       selected
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                        ? locationStateClasses[pickupState].selectedTab
                         : "border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
                     }`}
                   >
@@ -1159,7 +1224,7 @@ export default function CreateOrderPage() {
                 disabled={isLoadingAreas || areas.length === 0}
                 hasGpsSuggestion={gpsUsedFor === "pickup"}
                 message={locationMessages.pickup}
-                tone="green"
+                tone={pickupTone}
                 showLocateButton={false}
                 onChange={(value) => updateArea("pickup", value)}
                 onQueryChange={(query, source) =>
@@ -1171,7 +1236,7 @@ export default function CreateOrderPage() {
                 onClearGps={() => clearGpsSuggestion("pickup")}
               />
             ) : (
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+              <div className={`rounded-xl border p-4 ${locationStateClasses[pickupState].panel}`}>
                 <p className="text-sm font-bold text-gray-800">
                   تحديد موقع الاستلام بدقة <span className="font-normal text-gray-500">(اختياري)</span>
                 </p>
@@ -1185,25 +1250,25 @@ export default function CreateOrderPage() {
                       isLoadingAreas ||
                       areas.length === 0
                     }
-                    className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60"
+                    className={`min-h-11 rounded-xl px-4 text-sm font-bold text-white transition disabled:cursor-wait disabled:opacity-60 ${locationStateClasses[pickupState].action}`}
                   >
                     {isLocatingPickupPin ? "جارٍ تحديد موقعك..." : "📍 تحديد موقعي الحالي"}
                   </button>
                 </div>
                 {pickupPin ? (
                   <div className="mt-3 space-y-1">
-                    <p dir="ltr" className="text-left text-sm font-semibold text-emerald-800">
+                    <p dir="ltr" className={`text-left text-sm font-semibold ${locationStateClasses[pickupState].location}`}>
                       {pickupPin.latitude.toFixed(6)}, {pickupPin.longitude.toFixed(6)}
                     </p>
                     {gpsPickupArea ? (
-                      <p className="text-xs text-emerald-800">
+                      <p className={`text-xs ${locationStateClasses[pickupState].location}`}>
                         منطقة الخدمة: {gpsPickupArea.nameAr}
                       </p>
                     ) : null}
                   </div>
                 ) : null}
                 {pickupPinMessage ? (
-                  <p role="status" className="mt-3 text-xs leading-5 text-gray-600">
+                  <p role="status" className={`mt-3 text-xs leading-5 ${locationStateClasses[pickupState].location}`}>
                     {pickupPinMessage}
                   </p>
                 ) : null}
@@ -1213,7 +1278,7 @@ export default function CreateOrderPage() {
             hasPickupGpsLocation &&
             formData.pickupLat !== null &&
             formData.pickupLng !== null ? (
-              <p dir="ltr" className="mt-3 text-left text-sm font-semibold text-emerald-800">
+              <p dir="ltr" className={`mt-3 text-left text-sm font-semibold ${locationStateClasses[pickupState].location}`}>
                 {formData.pickupLat.toFixed(6)}, {formData.pickupLng.toFixed(6)}
               </p>
             ) : null}
@@ -1243,7 +1308,7 @@ export default function CreateOrderPage() {
                   }))
                 }
                 placeholder="الشارع، رقم المبنى أو علامة مميزة"
-                className="mt-2 min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-50"
+                className="mt-2 min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-gray-400 focus:ring-4 focus:ring-gray-100"
               />
             </label>
           </motion.section>
@@ -1270,7 +1335,7 @@ export default function CreateOrderPage() {
             className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6"
           >
             <div className="mb-4 flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+              <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${locationStateClasses[dropoffState].header}`}>
                 <PackageCheck aria-hidden="true" className="h-5 w-5" />
               </span>
               <div>
@@ -1306,9 +1371,9 @@ export default function CreateOrderPage() {
                     aria-pressed={selected}
                     disabled={method === "gps" && pickupGpsInUse}
                     onClick={() => selectDropoffMethod(method)}
-                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-100 disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gray-200 disabled:cursor-not-allowed disabled:opacity-50 ${
                       selected
-                        ? "border-orange-500 bg-orange-50 text-orange-800"
+                        ? locationStateClasses[dropoffState].selectedTab
                         : "border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
                     }`}
                   >
@@ -1333,7 +1398,7 @@ export default function CreateOrderPage() {
               disabled={isLoadingAreas || areas.length === 0}
               hasGpsSuggestion={gpsUsedFor === "dropoff"}
               message={locationMessages.dropoff}
-              tone="blue"
+              tone={dropoffTone}
               showLocateButton={false}
               onChange={(value) => updateArea("dropoff", value)}
               onQueryChange={(query, source) =>
@@ -1345,7 +1410,7 @@ export default function CreateOrderPage() {
               onClearGps={() => clearGpsSuggestion("dropoff")}
             />
             {dropoffMethod === "gps" || hasDropoffGpsLocation || locating === "dropoff" ? (
-              <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/70 p-4">
+              <div className={`mt-3 rounded-xl border p-4 ${locationStateClasses[dropoffState].panel}`}>
                 <p className="text-sm font-bold text-gray-800">
                   تحديد موقع التسليم بدقة <span className="font-normal text-gray-500">(اختياري)</span>
                 </p>
@@ -1359,7 +1424,7 @@ export default function CreateOrderPage() {
                       isLoadingAreas ||
                       areas.length === 0
                     }
-                    className="mt-3 min-h-11 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white transition hover:bg-sky-800 disabled:cursor-wait disabled:opacity-60"
+                    className={`mt-3 min-h-11 rounded-xl px-4 text-sm font-bold text-white transition disabled:cursor-wait disabled:opacity-60 ${locationStateClasses[dropoffState].action}`}
                   >
                     {locating === "dropoff"
                       ? "جارٍ تحديد موقعك..."
@@ -1369,7 +1434,7 @@ export default function CreateOrderPage() {
                   </button>
                 ) : null}
                 {formData.dropoffLat !== null && formData.dropoffLng !== null ? (
-                  <p dir="ltr" className="mt-3 text-left text-sm font-semibold text-sky-800">
+                  <p dir="ltr" className={`mt-3 text-left text-sm font-semibold ${locationStateClasses[dropoffState].location}`}>
                     {formData.dropoffLat.toFixed(6)}, {formData.dropoffLng.toFixed(6)}
                   </p>
                 ) : null}
@@ -1404,7 +1469,7 @@ export default function CreateOrderPage() {
                   }))
                 }
                 placeholder="الشارع، رقم المبنى أو علامة مميزة"
-                className="mt-2 min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-sky-500 focus:ring-4 focus:ring-sky-50"
+                className="mt-2 min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-gray-400 focus:ring-4 focus:ring-gray-100"
               />
             </label>
           </motion.section>
