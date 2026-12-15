@@ -410,6 +410,25 @@ export default function MerchantPortal({ token }: { token: string }) {
               <p className="mt-1 text-xl font-extrabold text-teal-800" dir="ltr">
                 {submission.orderNumber}
               </p>
+              <p className="mt-4 text-base font-extrabold text-gray-900">
+                سوف يأتي للمحل أقرب مندوب شحن لمنطقتك
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmission(null);
+                  setCustomerName("");
+                  setCustomerPhone("");
+                  setDropoffAreaId(null);
+                  setDropoffQuery("");
+                  setDropoffAddress("");
+                  setSubmitError(null);
+                  idempotencyRef.current = null;
+                }}
+                className="mt-5 min-h-12 rounded-xl bg-teal-700 px-6 text-sm font-extrabold text-white transition hover:bg-teal-800"
+              >
+                طلب جديد
+              </button>
             </motion.section>
           ) : (
             <motion.div
