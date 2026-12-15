@@ -142,6 +142,7 @@ model Courier {
   assignments        DeliveryAssignment[]
   deliveryReports    DeliveryReport[]
   orders             Order[]
+  locations          CourierLocation[]
   pushSubscriptions  PushSubscription[]
   ratings            Rating[]
 }
@@ -218,6 +219,7 @@ model Order {
   customer               Customer                 @relation(fields: [customerId], references: [id])
   dropoffArea            Area?                    @relation("OrderDropoffArea", fields: [dropoffAreaId], references: [id])
   merchant               Merchant?                @relation(fields: [merchantId], references: [id])
+  location               CourierLocation?
   pickupArea             Area?                    @relation("OrderPickupArea", fields: [pickupAreaId], references: [id])
   status                 OrderStatus              @relation(fields: [statusId], references: [id])
   notificationEvents     OrderNotificationEvent[]
@@ -297,6 +299,19 @@ model PushSubscription {
 
   @@index([customerId, isActive])
   @@index([courierId, isActive])
+}
+
+model CourierLocation {
+  id        String   @id @default(cuid())
+  courierId String
+  orderId   String   @unique
+  lat       Float
+  lng       Float
+  updatedAt DateTime @updatedAt
+  courier   Courier  @relation(fields: [courierId], references: [id], onDelete: Cascade)
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([courierId, updatedAt])
 }
 
 model OrderNotificationEvent {
