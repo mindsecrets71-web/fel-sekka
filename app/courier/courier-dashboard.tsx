@@ -18,7 +18,7 @@ type CourierOrder = {
   customer: { name: string; phone: string };
   merchantId: string | null;
   merchantName: string | null;
-  customerName: string;
+  customerName: string | null;
   customerPhone: string;
   pickupLatitude: number | null;
   pickupLongitude: number | null;
@@ -100,7 +100,7 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     customer: { name: value.customer.name, phone: value.customer.phone },
     merchantId: value.merchantId,
     merchantName: value.merchantName,
-    customerName: value.customerName ?? value.customer.name,
+    customerName: value.customerName,
     customerPhone: value.customerPhone ?? value.customer.phone,
     pickupLatitude: value.pickupLatitude,
     pickupLongitude: value.pickupLongitude,
@@ -787,9 +787,11 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   <dl className="mt-4 space-y-3 text-sm text-slate-700">
                     <div>
                       <dt className="font-bold">بيانات التسليم</dt>
-                      <dd className="mt-1 font-extrabold text-slate-900">
-                        {activeOrder.customerName}
-                      </dd>
+                      {activeOrder.customerName ? (
+                        <dd className="mt-1 font-extrabold text-slate-900">
+                          {activeOrder.customerName}
+                        </dd>
+                      ) : null}
                       <dd dir="ltr" className="mt-1 text-right text-xl font-extrabold text-slate-900">
                         {activeOrder.customerPhone}
                       </dd>
@@ -1069,7 +1071,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     <dl className="mt-4 flex-1 space-y-3 text-sm text-slate-700">
                       <div className="rounded-xl bg-slate-50 p-3">
                         <dt className="text-xs font-bold text-slate-500">اسم العميل</dt>
-                        <dd className="mt-1 font-bold text-slate-900">{order.customerName}</dd>
+                        {order.customerName ? (
+                          <dd className="mt-1 font-bold text-slate-900">{order.customerName}</dd>
+                        ) : null}
                         <dd dir="ltr" className="mt-1 text-right font-extrabold text-slate-900">
                           {order.customerPhone}
                         </dd>

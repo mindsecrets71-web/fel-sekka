@@ -15,7 +15,11 @@ const merchantOrderSchema = z
   .object({
     token: z.string().regex(/^[a-f0-9]{64}$/i),
     idempotencyKey: z.string().uuid(),
-    customerName: z.string().trim().min(2).max(100),
+    customerName: z.preprocess(
+      (value) =>
+        typeof value === "string" && value.trim().length === 0 ? null : value,
+      z.string().trim().min(2).max(100).nullable().optional(),
+    ),
     customerPhone: z.string().trim().regex(/^01[0125]\d{8}$/),
     dropoffAreaId: z.number().int().positive(),
     dropoffAddress: z.string().trim().max(300).optional().default(""),
@@ -54,7 +58,7 @@ function matchesSubmission(
     dropoffAddress: string | null;
   },
   input: {
-    customerName: string;
+    customerName: string | null;
     customerPhone: string;
     pickupAreaId: number;
     dropoffAreaId: number;
@@ -93,7 +97,7 @@ export async function POST(request: Request) {
   }
 
   const input = {
-    customerName: parsed.data.customerName,
+    customerName: parsed.data.customerName?.trim() || null,
     customerPhone: parsed.data.customerPhone,
     dropoffAreaId: parsed.data.dropoffAreaId,
     dropoffAddress: parsed.data.dropoffAddress || null,
@@ -206,7 +210,7 @@ export async function POST(request: Request) {
             const customer = await transaction.customer.create({
               data: {
                 email: `merchant-order-${randomUUID()}@fel-sekka.invalid`,
-                fullName: input.customerName,
+                fullName: input.customerName ?? "عميل المحل",
                 phone: input.customerPhone,
               },
               select: { id: true },

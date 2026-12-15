@@ -56,7 +56,7 @@ export async function getCourierActiveOrder(courierId: string) {
         },
         merchantId: order.merchantId,
         merchantName: order.merchant?.name ?? null,
-        customerName: order.customerName ?? order.customer.fullName ?? "عميل",
+        customerName: order.customerName,
         customerPhone: order.customerPhone ?? order.customer.phone,
         pickupLatitude:
           order.pickupLatitude ??
