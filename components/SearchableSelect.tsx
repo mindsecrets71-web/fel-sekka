@@ -29,6 +29,7 @@ type SearchableSelectProps = {
   locateDisabled?: boolean;
   locateDisabledHint?: string;
   showLocateButton?: boolean;
+  tone?: "teal" | "green" | "blue";
   hasGpsSuggestion?: boolean;
   emptyMessage?: string;
   message?: { kind: "success" | "error"; text: string } | null;
@@ -60,6 +61,7 @@ export default function SearchableSelect({
   locateDisabled = false,
   locateDisabledHint,
   showLocateButton = true,
+  tone = "teal",
   hasGpsSuggestion = false,
   emptyMessage = "لا توجد منطقة مطابقة.",
   message = null,
@@ -74,6 +76,29 @@ export default function SearchableSelect({
   const awaitingAreaSelection = hasGpsSuggestion && value === null;
   const showClearButton =
     value !== null || query.trim().length > 0 || hasGpsSuggestion;
+  const toneClasses = {
+    teal: {
+      border: "border-teal-500",
+      focusBorder: "focus-within:border-teal-500",
+      ring: "ring-teal-100 focus-within:ring-teal-100",
+      locate: "bg-teal-50 text-teal-700 hover:bg-teal-100",
+      selected: "bg-teal-50 font-bold text-teal-800",
+    },
+    green: {
+      border: "border-emerald-500",
+      focusBorder: "focus-within:border-emerald-500",
+      ring: "ring-emerald-100 focus-within:ring-emerald-100",
+      locate: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+      selected: "bg-emerald-50 font-bold text-emerald-800",
+    },
+    blue: {
+      border: "border-sky-500",
+      focusBorder: "focus-within:border-sky-500",
+      ring: "ring-sky-100 focus-within:ring-sky-100",
+      locate: "bg-sky-50 text-sky-700 hover:bg-sky-100",
+      selected: "bg-sky-50 font-bold text-sky-800",
+    },
+  }[tone];
 
   const filteredOptions = useMemo(() => {
     if (awaitingAreaSelection) return options;
@@ -122,8 +147,8 @@ export default function SearchableSelect({
       <div
         className={`flex min-h-14 items-center gap-2 rounded-xl border bg-white px-3 transition focus-within:ring-4 ${
           isOpen
-            ? "border-teal-500 ring-teal-100"
-            : "border-gray-200 focus-within:border-teal-500 focus-within:ring-teal-100"
+            ? `${toneClasses.border} ${toneClasses.ring}`
+            : `border-gray-200 ${toneClasses.focusBorder} ${toneClasses.ring}`
         }`}
       >
         <Search aria-hidden="true" className="h-5 w-5 shrink-0 text-gray-400" />
@@ -156,12 +181,6 @@ export default function SearchableSelect({
             awaitingAreaSelection ? "text-emerald-700" : "text-gray-900"
           }`}
         />
-        {awaitingAreaSelection && (
-          <Check
-            aria-label="تم تحديد الموقع"
-            className="h-4 w-4 shrink-0 text-emerald-600"
-          />
-        )}
         {showClearButton && (
           <button
             type="button"
@@ -173,6 +192,12 @@ export default function SearchableSelect({
           >
             <X aria-hidden="true" className="h-4 w-4" />
           </button>
+        )}
+        {awaitingAreaSelection && (
+          <Check
+            aria-label="تم تحديد الموقع"
+            className="h-4 w-4 shrink-0 text-emerald-600"
+          />
         )}
         {showLocateButton && (
           <button
@@ -186,7 +211,7 @@ export default function SearchableSelect({
               onOpenChange(false);
               onLocate?.();
             }}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50 ${toneClasses.locate}`}
           >
             {isLocating ? (
               <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
@@ -237,7 +262,7 @@ export default function SearchableSelect({
                   onClick={() => selectOption(option)}
                   className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-right text-sm transition ${
                     isSelected
-                      ? "bg-teal-50 font-bold text-teal-800"
+                      ? toneClasses.selected
                       : "text-gray-700 hover:bg-gray-50"
                   }`}
                 >

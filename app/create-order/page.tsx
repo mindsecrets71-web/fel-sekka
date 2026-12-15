@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import {
   ArrowUpDown,
+  Check,
   CheckCircle2,
   LoaderCircle,
   MapPin,
@@ -23,6 +24,7 @@ type Area = {
   nameAr: string;
 };
 type LocationKind = "pickup" | "dropoff";
+type PickupMethod = "area" | "gps";
 type AreaSearch = Record<LocationKind, string>;
 type LocationMessage = {
   kind: "error";
@@ -41,6 +43,16 @@ const idempotencyStorageKey = "fel-sekka:create-order";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function normalizeAreaName(value: string) {
+  return value
+    .normalize("NFC")
+    .toLocaleLowerCase("ar")
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function isCustomerOrderListEntry(
@@ -97,6 +109,8 @@ export default function CreateOrderPage() {
     latitude: number;
     longitude: number;
   } | null>(null);
+  const [pickupMethod, setPickupMethod] = useState<PickupMethod>("area");
+  const [gpsPickupAreaId, setGpsPickupAreaId] = useState<number | null>(null);
   const [isLocatingPickupPin, setIsLocatingPickupPin] = useState(false);
   const [pickupPinMessage, setPickupPinMessage] = useState("");
   const [gpsSuggestion, setGpsSuggestion] = useState<GpsSuggestion | null>(null);
@@ -132,8 +146,12 @@ export default function CreateOrderPage() {
     [areas],
   );
   const gpsUsedFor = gpsSuggestion?.kind ?? null;
-  const pickupArea = areas.find((area) => area.id === formData.pickupAreaId) ?? null;
+  const manualPickupArea = areas.find((area) => area.id === formData.pickupAreaId) ?? null;
+  const gpsPickupArea = areas.find((area) => area.id === gpsPickupAreaId) ?? null;
+  const pickupArea = pickupMethod === "gps" ? gpsPickupArea : manualPickupArea;
   const dropoffArea = areas.find((area) => area.id === formData.dropoffAreaId) ?? null;
+  const hasPickupLocation =
+    pickupMethod === "gps" ? pickupPin !== null : formData.pickupAreaId !== null;
   const hasBothAreas = pickupArea !== null && dropoffArea !== null;
   const farePairKey = hasBothAreas
     ? `${pickupArea.id}:${dropoffArea.id}`
@@ -270,7 +288,7 @@ export default function CreateOrderPage() {
       async function loadFareQuote() {
         try {
           const query = new URLSearchParams({
-            pickupAreaId: String(formData.pickupAreaId),
+            pickupAreaId: String(pickupArea?.id),
             dropoffAreaId: String(formData.dropoffAreaId),
           });
           const response = await fetch(`/api/area-fares?${query.toString()}`, {
@@ -338,7 +356,7 @@ export default function CreateOrderPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [farePairKey, formData.dropoffAreaId, formData.pickupAreaId]);
+  }, [farePairKey, formData.dropoffAreaId, pickupArea?.id]);
 
   const updateArea = useCallback(
     (kind: LocationKind, areaId: number | null) => {
@@ -549,22 +567,33 @@ export default function CreateOrderPage() {
     locationRequestId.current.pickup += 1;
     locationRequestId.current.dropoff += 1;
     setLocating(null);
-    const pickupPinToSwap = pickupPin;
+    setIsLocatingPickupPin(false);
+    const pickupAreaIdToSwap = pickupArea?.id ?? null;
+    const pickupLatToSwap =
+      pickupMethod === "gps" ? pickupPin?.latitude ?? null : formData.pickupLat;
+    const pickupLngToSwap =
+      pickupMethod === "gps" ? pickupPin?.longitude ?? null : formData.pickupLng;
     setPickupPin(null);
+    setPickupMethod("area");
+    setGpsPickupAreaId(null);
+    setPickupPinMessage("");
     setFormData((current) => ({
       ...current,
       pickupAreaId: current.dropoffAreaId,
       pickupDetails: current.dropoffDetails,
       pickupLat: current.dropoffLat,
       pickupLng: current.dropoffLng,
-      dropoffAreaId: current.pickupAreaId,
+      dropoffAreaId: pickupAreaIdToSwap,
       dropoffDetails: current.pickupDetails,
-      dropoffLat: pickupPinToSwap?.latitude ?? current.pickupLat,
-      dropoffLng: pickupPinToSwap?.longitude ?? current.pickupLng,
+      dropoffLat: pickupLatToSwap,
+      dropoffLng: pickupLngToSwap,
     }));
     setAreaSearches((current) => ({
       pickup: current.dropoff,
-      dropoff: current.pickup,
+      dropoff:
+        pickupMethod === "gps"
+          ? gpsPickupArea?.nameAr ?? ""
+          : current.pickup,
     }));
     setLocationMessages((current) => ({
       pickup: current.dropoff,
@@ -582,25 +611,115 @@ export default function CreateOrderPage() {
     setFormError("");
   }
 
+  function selectPickupMethod(method: PickupMethod) {
+    setPickupMethod(method);
+    setFormError("");
+
+    if (method === "area") {
+      locationRequestId.current.pickup += 1;
+      setIsLocatingPickupPin(false);
+      setPickupPin(null);
+      setGpsPickupAreaId(null);
+      setPickupPinMessage("");
+      setFormData((current) => ({
+        ...current,
+        pickupLat: null,
+        pickupLng: null,
+      }));
+      return;
+    }
+
+    if (!pickupPin && !isLocatingPickupPin) {
+      locatePickupPin();
+    }
+  }
+
   function locatePickupPin() {
+    const requestId = locationRequestId.current.pickup + 1;
+    locationRequestId.current.pickup = requestId;
+    setPickupMethod("gps");
+    setGpsPickupAreaId(null);
+    setPickupPin(null);
+    setPickupPinMessage("");
+    setIsLocatingPickupPin(false);
+
     if (!navigator.geolocation) {
-      setPickupPinMessage("يمكنك المتابعة بدون تحديد الموقع الدقيق");
+      setPickupPinMessage(
+        "المتصفح لا يدعم تحديد الموقع. يمكنك المتابعة بدون تحديد الموقع الدقيق.",
+      );
       return;
     }
 
     setIsLocatingPickupPin(true);
-    setPickupPin(null);
-    setPickupPinMessage("");
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setPickupPin({ latitude: coords.latitude, longitude: coords.longitude });
-        setPickupPinMessage("");
-        setIsLocatingPickupPin(false);
+      async ({ coords }) => {
+        if (locationRequestId.current.pickup !== requestId) return;
+
+        const pin = { latitude: coords.latitude, longitude: coords.longitude };
+        setPickupPin(pin);
+        try {
+          const query = new URLSearchParams({
+            lat: String(coords.latitude),
+            lng: String(coords.longitude),
+          });
+          const response = await fetch(`/api/geocode?${query.toString()}`, {
+            cache: "no-store",
+          });
+          const result: unknown = await response.json().catch(() => null);
+
+          if (locationRequestId.current.pickup !== requestId) return;
+          if (!response.ok) {
+            const message =
+              isRecord(result) && typeof result.error === "string"
+                ? result.error
+                : "تعذر ربط موقعك بمنطقة خدمة.";
+            throw new Error(message);
+          }
+          if (
+            !isRecord(result) ||
+            !(result.areaName === null || typeof result.areaName === "string") ||
+            !Array.isArray(result.candidates) ||
+            !result.candidates.every((candidate) => typeof candidate === "string")
+          ) {
+            throw new Error("استجابة خدمة تحديد المنطقة غير صالحة.");
+          }
+
+          const candidates = [
+            ...(typeof result.areaName === "string" ? [result.areaName] : []),
+            ...result.candidates,
+          ].map(normalizeAreaName);
+          const candidateNames = new Set(candidates);
+          const matchedArea =
+            areas.find((area) => candidateNames.has(normalizeAreaName(area.nameAr))) ??
+            null;
+
+          if (locationRequestId.current.pickup !== requestId) return;
+          setGpsPickupAreaId(matchedArea?.id ?? null);
+          setPickupPinMessage(
+            matchedArea
+              ? `منطقة الخدمة: ${matchedArea.nameAr}`
+              : "تم تحديد موقعك، لكن تعذر مطابقته بمنطقة خدمة. اختر منطقة الاستلام يدويًا.",
+          );
+        } catch (error) {
+          if (locationRequestId.current.pickup === requestId) {
+            setGpsPickupAreaId(null);
+            setPickupPinMessage(
+              error instanceof Error
+                ? `${error.message} يمكنك اختيار منطقة الاستلام يدويًا.`
+                : "تعذر تحديد منطقة الخدمة. اختر منطقة الاستلام يدويًا.",
+            );
+          }
+        } finally {
+          if (locationRequestId.current.pickup === requestId) {
+            setIsLocatingPickupPin(false);
+          }
+        }
       },
       (error) => {
+        if (locationRequestId.current.pickup !== requestId) return;
         setPickupPinMessage(
           error.code === error.PERMISSION_DENIED
-            ? "يمكنك المتابعة بدون تحديد الموقع الدقيق"
+            ? "يمكنك المتابعة بدون تحديد الموقع الدقيق، وسنعتمد على المنطقة المختارة."
             : "تعذر تحديد موقعك. يمكنك المتابعة بالمنطقة المختارة أو المحاولة مرة أخرى.",
         );
         setIsLocatingPickupPin(false);
@@ -617,15 +736,27 @@ export default function CreateOrderPage() {
       setFormError("لديك طلب قيد التنفيذ. يرجى الانتظار حتى يكتمل أو يتم إلغاؤه.");
       return;
     }
-    if (formData.pickupAreaId === null || formData.dropoffAreaId === null) {
-      setFormError("اختر منطقة الاستلام ومنطقة التسليم.");
+    if (!hasPickupLocation || formData.dropoffAreaId === null) {
+      setFormError("اختر منطقة الاستلام أو حدد موقعك الحالي، واختر منطقة التسليم.");
+      return;
+    }
+    if (isLocatingPickupPin) {
+      setFormError("جارٍ تحديد منطقة الاستلام، حاول مرة أخرى بعد لحظات.");
+      return;
+    }
+    if (pickupArea === null) {
+      setFormError(
+        pickupMethod === "gps"
+          ? "تعذر مطابقة موقعك بمنطقة خدمة. اختر منطقة الاستلام يدويًا."
+          : "اختر منطقة استلام متاحة.",
+      );
       return;
     }
     if (!currentFareQuote || currentFareQuote.status !== "available") {
       setFormError(
         currentFareQuote?.status === "unavailable"
           ? currentFareQuote.message
-          : "جارٍ تجهيز بيانات الرحلة.",
+          : "لم تكتمل بيانات الرحلة بعد. حاول مرة أخرى.",
       );
       return;
     }
@@ -636,10 +767,13 @@ export default function CreateOrderPage() {
     setIsSubmitting(true);
     try {
       const expectedFarePriceEgp = currentFareQuote.priceEgp;
-      const pickupLat = pickupPin?.latitude ?? formData.pickupLat;
-      const pickupLng = pickupPin?.longitude ?? formData.pickupLng;
+      const pickupLat =
+        pickupMethod === "gps" ? pickupPin?.latitude ?? null : formData.pickupLat;
+      const pickupLng =
+        pickupMethod === "gps" ? pickupPin?.longitude ?? null : formData.pickupLng;
       const submissionData = {
         ...formData,
+        pickupAreaId: pickupArea.id,
         pickupLat,
         pickupLng,
         pickupLatitude: pickupLat,
@@ -852,7 +986,7 @@ export default function CreateOrderPage() {
             className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6"
           >
             <div className="mb-4 flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
                 <MapPin aria-hidden="true" className="h-5 w-5" />
               </span>
               <div>
@@ -860,81 +994,113 @@ export default function CreateOrderPage() {
                   مكان الاستلام
                 </h2>
                 <p className="mt-0.5 text-xs text-gray-500">
-                  ابحث عن المنطقة أو استخدم موقعك الحالي
+                  اختر منطقة أو حدد موقعك الحالي
                 </p>
               </div>
             </div>
-            <SearchableSelect
-              id="pickup-area"
-              label="منطقة الاستلام"
-              placeholder={isLoadingAreas ? "جارٍ تحميل المناطق..." : "ابحث عن منطقة"}
-              value={formData.pickupAreaId}
-              query={areaSearches.pickup}
-              forceOpen={gpsSuggestion?.kind === "pickup"}
-              isOpen={openAreaPicker === "pickup"}
-              options={options}
-              disabled={isLoadingAreas || areas.length === 0}
-              isLocating={locating === "pickup"}
-              locateDisabled={
-                locating !== null ||
-                (gpsUsedFor !== null && gpsUsedFor !== "pickup")
-              }
-              locateDisabledHint={
-                locating !== null && locating !== "pickup"
-                  ? "جارٍ تحديد الموقع في المكان الآخر."
-                  : gpsUsedFor !== null && gpsUsedFor !== "pickup"
-                    ? "لقد استخدمت تحديد الموقع بالفعل في الوجهة الأخرى."
-                    : undefined
-              }
-              hasGpsSuggestion={gpsUsedFor === "pickup"}
-              message={locationMessages.pickup}
-              onChange={(value) => updateArea("pickup", value)}
-              onQueryChange={(query, source) =>
-                updateAreaSearch("pickup", query, source)
-              }
-              onOpenChange={(isOpen) =>
-                setOpenAreaPicker(isOpen ? "pickup" : null)
-              }
-              onLocate={() => locateArea("pickup")}
-              onClearGps={() => clearGpsSuggestion("pickup")}
-            />
-            <div className="mt-4 rounded-xl border border-teal-100 bg-teal-50/70 p-4">
-              <h3 className="text-sm font-extrabold text-gray-800">
-                تحديد موقع الاستلام بدقة <span className="font-normal text-gray-500">(اختياري)</span>
-              </h3>
-              <p className="mt-1 text-xs leading-5 text-gray-600">
-                اختر المنطقة أعلاه، ويمكنك إضافة نقطة GPS للوصول إلى بابك مباشرة.
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={locatePickupPin}
-                  disabled={isLocatingPickupPin}
-                  className="min-h-11 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white transition hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
-                >
-                  {isLocatingPickupPin ? "جارٍ تحديد موقعك..." : "📍 تحديد موقعي الحالي"}
-                </button>
-                {pickupPin ? (
+            <div
+              role="group"
+              aria-label="طريقة تحديد مكان الاستلام"
+              className="mb-4 grid grid-cols-2 gap-2"
+            >
+              {([
+                ["area", "اختيار منطقة"],
+                ["gps", "موقعي الحالي"],
+              ] as const).map(([method, label]) => {
+                const selected = pickupMethod === method;
+                return (
+                  <button
+                    key={method}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => selectPickupMethod(method)}
+                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-100 ${
+                      selected
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                        : "border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
+                    }`}
+                  >
+                    {method === "gps" ? (
+                      <MapPin aria-hidden="true" className="h-4 w-4" />
+                    ) : null}
+                    <span>{label}</span>
+                    {selected ? <Check aria-hidden="true" className="h-4 w-4" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+            {pickupMethod === "area" ? (
+              <SearchableSelect
+                id="pickup-area"
+                label="منطقة الاستلام"
+                placeholder={isLoadingAreas ? "جارٍ تحميل المناطق..." : "ابحث عن منطقة"}
+                value={formData.pickupAreaId}
+                query={areaSearches.pickup}
+                forceOpen={gpsSuggestion?.kind === "pickup"}
+                isOpen={openAreaPicker === "pickup"}
+                options={options}
+                disabled={isLoadingAreas || areas.length === 0}
+                hasGpsSuggestion={gpsUsedFor === "pickup"}
+                message={locationMessages.pickup}
+                tone="green"
+                showLocateButton={false}
+                onChange={(value) => updateArea("pickup", value)}
+                onQueryChange={(query, source) =>
+                  updateAreaSearch("pickup", query, source)
+                }
+                onOpenChange={(isOpen) =>
+                  setOpenAreaPicker(isOpen ? "pickup" : null)
+                }
+                onClearGps={() => clearGpsSuggestion("pickup")}
+              />
+            ) : (
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                <p className="text-sm font-bold text-gray-800">
+                  تحديد موقع الاستلام بدقة <span className="font-normal text-gray-500">(اختياري)</span>
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setPickupPin(null)}
-                    className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-gray-700 transition hover:bg-gray-50"
+                    onClick={locatePickupPin}
+                    disabled={isLocatingPickupPin || isLoadingAreas || areas.length === 0}
+                    className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60"
                   >
-                    إزالة الموقع الدقيق
+                    {isLocatingPickupPin ? "جارٍ تحديد موقعك..." : "📍 تحديد موقعي الحالي"}
                   </button>
+                  {pickupPin ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        locationRequestId.current.pickup += 1;
+                        setPickupPin(null);
+                        setGpsPickupAreaId(null);
+                        setPickupPinMessage("");
+                      }}
+                      className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-gray-700 transition hover:bg-gray-50"
+                    >
+                      إزالة الموقع
+                    </button>
+                  ) : null}
+                </div>
+                {pickupPin ? (
+                  <div className="mt-3 space-y-1">
+                    <p dir="ltr" className="text-left text-sm font-semibold text-emerald-800">
+                      {pickupPin.latitude.toFixed(6)}, {pickupPin.longitude.toFixed(6)}
+                    </p>
+                    {gpsPickupArea ? (
+                      <p className="text-xs text-emerald-800">
+                        منطقة الخدمة: {gpsPickupArea.nameAr}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+                {pickupPinMessage ? (
+                  <p role="status" className="mt-3 text-xs leading-5 text-gray-600">
+                    {pickupPinMessage}
+                  </p>
                 ) : null}
               </div>
-              {pickupPin ? (
-                <p dir="ltr" className="mt-3 text-left text-sm font-semibold text-teal-800">
-                  {pickupPin.latitude.toFixed(6)}, {pickupPin.longitude.toFixed(6)}
-                </p>
-              ) : null}
-              {pickupPinMessage ? (
-                <p role="status" className="mt-3 text-xs leading-5 text-gray-600">
-                  {pickupPinMessage}
-                </p>
-              ) : null}
-            </div>
+            )}
             <label
               htmlFor="pickup-details"
               className="mt-4 block text-xs font-semibold text-gray-600"
@@ -952,7 +1118,7 @@ export default function CreateOrderPage() {
                   }))
                 }
                 placeholder="الشارع، رقم المبنى أو علامة مميزة"
-                className="mt-2 min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-50"
+                className="mt-2 min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-50"
               />
             </label>
           </motion.section>
@@ -962,9 +1128,10 @@ export default function CreateOrderPage() {
               type="button"
               aria-label="تبديل منطقتي الاستلام والتسليم"
               onClick={swapAreas}
+              disabled={isLocatingPickupPin}
               whileHover={{ rotate: 180, scale: 1.05 }}
               whileTap={{ scale: 0.92 }}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-100 bg-white text-teal-700 shadow-md transition hover:bg-teal-50"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-100 bg-white text-emerald-700 shadow-md transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-60"
             >
               <ArrowUpDown aria-hidden="true" className="h-5 w-5" />
             </motion.button>
@@ -1014,6 +1181,7 @@ export default function CreateOrderPage() {
               }
               hasGpsSuggestion={gpsUsedFor === "dropoff"}
               message={locationMessages.dropoff}
+              tone="blue"
               onChange={(value) => updateArea("dropoff", value)}
               onQueryChange={(query, source) =>
                 updateAreaSearch("dropoff", query, source)
@@ -1041,7 +1209,7 @@ export default function CreateOrderPage() {
                   }))
                 }
                 placeholder="الشارع، رقم المبنى أو علامة مميزة"
-                className="mt-2 min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-50"
+                className="mt-2 min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-sky-500 focus:ring-4 focus:ring-sky-50"
               />
             </label>
           </motion.section>
@@ -1093,9 +1261,9 @@ export default function CreateOrderPage() {
             form="create-order-form"
             disabled={
               isSubmitting ||
-                isLocatingPickupPin ||
-              !hasBothAreas ||
-              currentFareQuote?.status !== "available"
+              isLocatingPickupPin ||
+              !hasPickupLocation ||
+              formData.dropoffAreaId === null
             }
             className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 px-5 text-base font-extrabold text-white shadow-md shadow-orange-500/20 transition hover:bg-orange-600 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none"
           >
@@ -1111,15 +1279,6 @@ export default function CreateOrderPage() {
               </>
             )}
           </button>
-          <p className="mt-2 text-center text-[11px] text-gray-400">
-            {!hasBothAreas
-              ? "اختر منطقتي الاستلام والتسليم لإكمال الطلب"
-              : currentFareQuote?.status === "available"
-                ? "يمكنك إرسال الطلب الآن"
-                : currentFareQuote?.status === "unavailable"
-                  ? "لا يمكن إنشاء الطلب بهذه المناطق حاليًا"
-                  : "جارٍ تجهيز بيانات الرحلة..."}
-          </p>
         </div>
       </div>
     </main>
