@@ -3,15 +3,20 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  Activity,
   ArrowRight,
+  CircleCheck,
+  CirclePause,
   KeyRound,
   LoaderCircle,
+  PackageCheck,
   Plus,
   Power,
   Search,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
+import CourierStatsModal from "./courier-stats-modal";
 
 type CourierItem = {
   id: string;
@@ -21,6 +26,14 @@ type CourierItem = {
   isAvailable: boolean;
   lastSeenAt: string | null;
   deliveredToday: number;
+  activeOrders: number;
+};
+
+type CourierSummary = {
+  availableNow: number;
+  unavailable: number;
+  suspended: number;
+  completedToday: number;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,7 +50,9 @@ function parseCourier(value: unknown): CourierItem | null {
     typeof value.isAvailable !== "boolean" ||
     !(typeof value.lastSeenAt === "string" || value.lastSeenAt === null) ||
     typeof value.deliveredToday !== "number" ||
-    !Number.isInteger(value.deliveredToday)
+    !Number.isInteger(value.deliveredToday) ||
+    typeof value.activeOrders !== "number" ||
+    !Number.isInteger(value.activeOrders)
   ) {
     return null;
   }
@@ -52,6 +67,29 @@ function parseCourier(value: unknown): CourierItem | null {
     isAvailable: value.isAvailable,
     lastSeenAt: value.lastSeenAt,
     deliveredToday: value.deliveredToday,
+    activeOrders: value.activeOrders,
+  };
+}
+
+function parseCourierSummary(value: unknown): CourierSummary | null {
+  if (
+    !isRecord(value) ||
+    typeof value.availableNow !== "number" ||
+    !Number.isInteger(value.availableNow) ||
+    typeof value.unavailable !== "number" ||
+    !Number.isInteger(value.unavailable) ||
+    typeof value.suspended !== "number" ||
+    !Number.isInteger(value.suspended) ||
+    typeof value.completedToday !== "number" ||
+    !Number.isInteger(value.completedToday)
+  ) {
+    return null;
+  }
+  return {
+    availableNow: value.availableNow,
+    unavailable: value.unavailable,
+    suspended: value.suspended,
+    completedToday: value.completedToday,
   };
 }
 
@@ -60,12 +98,22 @@ async function readError(response: Response, fallback: string) {
   return isRecord(body) && typeof body.error === "string" ? body.error : fallback;
 }
 
-function formatLastSeen(lastSeenAt: string | null) {
+function formatLastSeen(lastSeenAt: string | null, now: number) {
   if (!lastSeenAt) return "لم يسجل ظهورًا بعد";
-  return new Intl.DateTimeFormat("ar-EG", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(lastSeenAt));
+  const minutes = Math.max(0, Math.floor((now - Date.parse(lastSeenAt)) / 60_000));
+  if (minutes === 0) return "منذ أقل من دقيقة";
+  if (minutes < 60) return `منذ ${minutes.toLocaleString("ar-EG")} دقيقة`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `منذ ${hours.toLocaleString("ar-EG")} ساعة`;
+  return `منذ ${Math.floor(hours / 24).toLocaleString("ar-EG")} يوم`;
+}
+
+function getCourierAvailabilityState(courier: CourierItem, now: number) {
+  if (!courier.isActive) return "suspended";
+  const lastSeenIsRecent =
+    courier.lastSeenAt !== null &&
+    now - Date.parse(courier.lastSeenAt) <= 15 * 60 * 1000;
+  return courier.isAvailable && lastSeenIsRecent ? "available" : "unavailable";
 }
 
 function isStrongPassword(value: string) {
@@ -74,11 +122,15 @@ function isStrongPassword(value: string) {
 
 export default function CourierManager() {
   const [couriers, setCouriers] = useState<CourierItem[]>([]);
+  const [summary, setSummary] = useState<CourierSummary | null>(null);
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [pageError, setPageError] = useState("");
+  const [summaryError, setSummaryError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyCourierId, setBusyCourierId] = useState<string | null>(null);
+  const [statsCourier, setStatsCourier] = useState<CourierItem | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [username, setUsername] = useState("");
@@ -119,10 +171,36 @@ export default function CourierManager() {
     }
   }, []);
 
+  const loadSummary = useCallback(async () => {
+    setSummaryError("");
+    try {
+      const response = await fetch("/api/admin/couriers/summary", { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error(await readError(response, "تعذر تحميل ملخص المندوبين."));
+      }
+      const payload = parseCourierSummary(await response.json());
+      if (!payload) throw new Error("استجابة ملخص المندوبين غير صالحة.");
+      setSummary(payload);
+    } catch (error) {
+      setSummaryError(error instanceof Error ? error.message : "تعذر تحميل ملخص المندوبين.");
+    }
+  }, []);
+
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => void loadCouriers(), 0);
-    return () => window.clearTimeout(timeoutId);
-  }, [loadCouriers]);
+    const timeoutId = window.setTimeout(() => {
+      void loadCouriers();
+      void loadSummary();
+    }, 0);
+    const refreshInterval = window.setInterval(() => {
+      void loadCouriers(false);
+      void loadSummary();
+      setNow(Date.now());
+    }, 60_000);
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.clearInterval(refreshInterval);
+    };
+  }, [loadCouriers, loadSummary]);
 
   async function createCourier(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -160,7 +238,7 @@ export default function CourierManager() {
       setPassword("");
       setConfirmPassword("");
       setNotice("تم إنشاء حساب المندوب، ويمكنه تسجيل الدخول الآن.");
-      await loadCouriers(false);
+      await Promise.all([loadCouriers(false), loadSummary()]);
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : "تعذر إنشاء حساب المندوب.");
     } finally {
@@ -182,7 +260,7 @@ export default function CourierManager() {
         throw new Error(await readError(response, "تعذر تغيير حالة المندوب."));
       }
       setNotice(isActive ? "تم تفعيل حساب المندوب." : "تم إيقاف حساب المندوب.");
-      await loadCouriers(false);
+      await Promise.all([loadCouriers(false), loadSummary()]);
     } catch (error) {
       setPageError(error instanceof Error ? error.message : "تعذر تغيير حالة المندوب.");
     } finally {
@@ -255,6 +333,60 @@ export default function CourierManager() {
           </p>
         </header>
 
+        <section className="mt-6">
+          <div className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-600">
+            <Activity aria-hidden="true" className="h-4 w-4 text-teal-700" />
+            ملخص التشغيل الحالي
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <article className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-500 sm:text-sm">متاحون الآن</p>
+                <CircleCheck aria-hidden="true" className="h-5 w-5 text-emerald-700" />
+              </div>
+              <p className="mt-3 text-3xl font-black text-emerald-800">
+                {summary?.availableNow.toLocaleString("ar-EG") ?? "—"}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">نشطون وظهروا خلال آخر 15 دقيقة</p>
+            </article>
+            <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-500 sm:text-sm">غير متاحين</p>
+                <CirclePause aria-hidden="true" className="h-5 w-5 text-slate-500" />
+              </div>
+              <p className="mt-3 text-3xl font-black text-slate-700">
+                {summary?.unavailable.toLocaleString("ar-EG") ?? "—"}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">حساباتهم مفعّلة لكن التوفر مغلق</p>
+            </article>
+            <article className="rounded-2xl border border-red-100 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-500 sm:text-sm">حسابات موقوفة</p>
+                <Power aria-hidden="true" className="h-5 w-5 text-red-600" />
+              </div>
+              <p className="mt-3 text-3xl font-black text-red-700">
+                {summary?.suspended.toLocaleString("ar-EG") ?? "—"}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">لا يمكنها تسجيل الدخول أو قبول الطلبات</p>
+            </article>
+            <article className="rounded-2xl border border-teal-100 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-500 sm:text-sm">توصيلات اليوم</p>
+                <PackageCheck aria-hidden="true" className="h-5 w-5 text-teal-700" />
+              </div>
+              <p className="mt-3 text-3xl font-black text-teal-800">
+                {summary?.completedToday.toLocaleString("ar-EG") ?? "—"}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">إجمالي ما أكمله جميع المندوبين</p>
+            </article>
+          </div>
+          {summaryError ? (
+            <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">
+              {summaryError}
+            </p>
+          ) : null}
+        </section>
+
         {pageError ? (
           <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800">
             {pageError}
@@ -311,11 +443,13 @@ export default function CourierManager() {
             </p>
           ) : (
             <div className="mt-5 grid gap-4 lg:grid-cols-2">
-              {filteredCouriers.map((courier) => (
-                <article
-                  key={courier.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-teal-200 hover:shadow-md sm:p-5"
-                >
+              {filteredCouriers.map((courier) => {
+                const courierState = getCourierAvailabilityState(courier, now);
+                return (
+                  <article
+                    key={courier.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-teal-200 hover:shadow-md sm:p-5"
+                  >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
@@ -329,11 +463,18 @@ export default function CourierManager() {
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${courier.isActive ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
-                        {courier.isActive ? "الحساب مفعّل" : "الحساب موقوف"}
-                      </span>
-                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${courier.isAvailable && courier.isActive ? "bg-teal-50 text-teal-800" : "bg-slate-100 text-slate-600"}`}>
-                        {courier.isAvailable && courier.isActive ? "متاح" : "غير متاح"}
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${
+                        courierState === "available"
+                          ? "bg-emerald-50 text-emerald-800"
+                          : courierState === "suspended"
+                            ? "bg-red-50 text-red-700"
+                            : "bg-slate-100 text-slate-600"
+                      }`}>
+                        {courierState === "available"
+                          ? "متاح"
+                          : courierState === "suspended"
+                            ? "موقوف"
+                            : "غير متاح"}
                       </span>
                     </div>
                   </div>
@@ -341,15 +482,27 @@ export default function CourierManager() {
                   <dl className="mt-5 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
                     <div>
                       <dt className="font-bold text-slate-500">آخر ظهور</dt>
-                      <dd className="mt-1 font-semibold text-slate-800">{formatLastSeen(courier.lastSeenAt)}</dd>
+                      <dd className="mt-1 font-semibold text-slate-800">{formatLastSeen(courier.lastSeenAt, now)}</dd>
                     </div>
                     <div>
                       <dt className="font-bold text-slate-500">طلبات تم توصيلها اليوم</dt>
                       <dd className="mt-1 font-semibold text-slate-800">{courier.deliveredToday}</dd>
                     </div>
+                    <div>
+                      <dt className="font-bold text-slate-500">طلبات نشطة الآن</dt>
+                      <dd className="mt-1 font-semibold text-slate-800">{courier.activeOrders}</dd>
+                    </div>
                   </dl>
 
                   <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setStatsCourier(courier)}
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 text-sm font-bold text-teal-800 transition hover:bg-teal-100"
+                    >
+                      <Activity aria-hidden="true" className="h-4 w-4" />
+                      إحصائيات 30 يوم
+                    </button>
                     <button
                       type="button"
                       onClick={() => void updateCourier(courier, !courier.isActive)}
@@ -380,8 +533,9 @@ export default function CourierManager() {
                       إعادة تعيين كلمة المرور
                     </button>
                   </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
@@ -570,6 +724,15 @@ export default function CourierManager() {
             </form>
           </section>
         </div>
+      ) : null}
+
+      {statsCourier ? (
+        <CourierStatsModal
+          courierId={statsCourier.id}
+          courierName={statsCourier.fullName}
+          username={statsCourier.username}
+          onClose={() => setStatsCourier(null)}
+        />
       ) : null}
     </main>
   );

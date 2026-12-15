@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentAdmin, isSameOriginRequest } from "@/lib/admin-auth";
+import { ACTIVE_COURIER_ORDER_STATUS_CODES } from "@/lib/dispatch";
 import { prisma } from "@/lib/db";
 
 const courierPasswordSchema = z
@@ -26,7 +27,7 @@ export async function GET() {
       return NextResponse.json({ error: "ليس لديك صلاحية إدارة المندوبين." }, { status: 403 });
     }
 
-    const [couriers, dailyDeliveries] = await Promise.all([
+    const [couriers, dailyDeliveries, activeOrders] = await Promise.all([
       prisma.courier.findMany({
         select: {
           id: true,
@@ -44,16 +45,30 @@ export async function GET() {
         WHERE "actor" = 'COURIER'
           AND "result" = 'DELIVERED'
           AND "createdAt" >= (
-            (date_trunc('day', NOW() AT TIME ZONE 'Africa/Cairo')
-            AT TIME ZONE 'Africa/Cairo')
-            AT TIME ZONE 'UTC'
+            (
+              (NOW() AT TIME ZONE 'Africa/Cairo')::date::timestamp
+              AT TIME ZONE 'Africa/Cairo'
+            ) AT TIME ZONE 'UTC'
           )
         GROUP BY "courierId"
       `,
+      prisma.order.groupBy({
+        by: ["courierId"],
+        where: {
+          courierId: { not: null },
+          status: { is: { code: { in: [...ACTIVE_COURIER_ORDER_STATUS_CODES] } } },
+        },
+        _count: { _all: true },
+      }),
     ]);
 
     const deliveredCountByCourier = new Map(
       dailyDeliveries.map((item) => [item.courierId, item.deliveredToday]),
+    );
+    const activeOrderCountByCourier = new Map(
+      activeOrders.flatMap((item) =>
+        item.courierId ? [[item.courierId, item._count._all] as const] : [],
+      ),
     );
 
     return NextResponse.json(
@@ -62,6 +77,7 @@ export async function GET() {
           ...courier,
           lastSeenAt: courier.lastSeenAt?.toISOString() ?? null,
           deliveredToday: deliveredCountByCourier.get(courier.id) ?? 0,
+          activeOrders: activeOrderCountByCourier.get(courier.id) ?? 0,
         })),
       },
       { headers: { "Cache-Control": "no-store" } },
@@ -139,6 +155,7 @@ export async function POST(request: Request) {
           ...courier,
           lastSeenAt: courier.lastSeenAt?.toISOString() ?? null,
           deliveredToday: 0,
+          activeOrders: 0,
         },
       },
       { status: 201 },
