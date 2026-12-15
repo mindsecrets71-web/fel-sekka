@@ -146,6 +146,17 @@ export default function CreateOrderPage() {
     [areas],
   );
   const gpsUsedFor = gpsSuggestion?.kind ?? null;
+  const hasPickupGpsLocation =
+    pickupPin !== null ||
+    gpsUsedFor === "pickup" ||
+    (formData.pickupLat !== null && formData.pickupLng !== null);
+  const hasDropoffGpsLocation =
+    gpsUsedFor === "dropoff" ||
+    (formData.dropoffLat !== null && formData.dropoffLng !== null);
+  const pickupGpsInUse =
+    hasPickupGpsLocation || isLocatingPickupPin || locating === "pickup";
+  const dropoffGpsInUse =
+    hasDropoffGpsLocation || locating === "dropoff";
   const manualPickupArea = areas.find((area) => area.id === formData.pickupAreaId) ?? null;
   const gpsPickupArea = areas.find((area) => area.id === gpsPickupAreaId) ?? null;
   const pickupArea = pickupMethod === "gps" ? gpsPickupArea : manualPickupArea;
@@ -441,6 +452,29 @@ export default function CreateOrderPage() {
 
   const locateArea = useCallback(
     (kind: LocationKind) => {
+      if (kind === "pickup" && dropoffGpsInUse) {
+        setLocationMessages((current) => ({
+          ...current,
+          pickup: {
+            kind: "error",
+            text: "تم تحديد موقعك في التسليم. اختر منطقة الاستلام من القائمة.",
+          },
+        }));
+        return;
+      }
+      if (kind === "dropoff" && pickupGpsInUse) {
+        setLocationMessages((current) => ({
+          ...current,
+          dropoff: {
+            kind: "error",
+            text: "تم تحديد موقعك في الاستلام. اختر منطقة التسليم من القائمة.",
+          },
+        }));
+        return;
+      }
+      if (kind === "dropoff") {
+        setPickupMethod("area");
+      }
       if (!navigator.geolocation) {
         setLocationMessages((current) => ({
           ...current,
@@ -560,7 +594,7 @@ export default function CreateOrderPage() {
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
       );
     },
-    [],
+    [dropoffGpsInUse, pickupGpsInUse],
   );
 
   function swapAreas() {
@@ -612,10 +646,20 @@ export default function CreateOrderPage() {
   }
 
   function selectPickupMethod(method: PickupMethod) {
+    if (method === "gps" && dropoffGpsInUse) {
+      setPickupPinMessage(
+        "تم تحديد موقعك في التسليم. أزل الموقع منه أولًا لتحديد موقع الاستلام.",
+      );
+      return;
+    }
+
     setPickupMethod(method);
     setFormError("");
 
     if (method === "area") {
+      if (gpsSuggestion?.kind === "pickup") {
+        clearGpsSuggestion("pickup");
+      }
       locationRequestId.current.pickup += 1;
       setIsLocatingPickupPin(false);
       setPickupPin(null);
@@ -635,6 +679,13 @@ export default function CreateOrderPage() {
   }
 
   function locatePickupPin() {
+    if (dropoffGpsInUse) {
+      setPickupPinMessage(
+        "تم تحديد موقعك في التسليم. أزل الموقع منه أولًا لتحديد موقع الاستلام.",
+      );
+      return;
+    }
+
     const requestId = locationRequestId.current.pickup + 1;
     locationRequestId.current.pickup = requestId;
     setPickupMethod("gps");
@@ -642,6 +693,14 @@ export default function CreateOrderPage() {
     setPickupPin(null);
     setPickupPinMessage("");
     setIsLocatingPickupPin(false);
+    setGpsSuggestion((current) =>
+      current?.kind === "pickup" ? null : current,
+    );
+    setFormData((current) => ({
+      ...current,
+      pickupLat: null,
+      pickupLng: null,
+    }));
 
     if (!navigator.geolocation) {
       setPickupPinMessage(
@@ -726,6 +785,20 @@ export default function CreateOrderPage() {
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
     );
+  }
+
+  function clearPickupPin() {
+    locationRequestId.current.pickup += 1;
+    setIsLocatingPickupPin(false);
+    setPickupPin(null);
+    setGpsPickupAreaId(null);
+    setPickupPinMessage("");
+    setPickupMethod("area");
+    setFormData((current) => ({
+      ...current,
+      pickupLat: null,
+      pickupLng: null,
+    }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -998,6 +1071,13 @@ export default function CreateOrderPage() {
                 </p>
               </div>
             </div>
+            {dropoffGpsInUse ? (
+              <p role="status" className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                {hasDropoffGpsLocation
+                  ? "تم تحديد موقعك في التسليم. اختر منطقة الاستلام من القائمة."
+                  : "جارٍ تحديد موقعك في التسليم. اختر منطقة الاستلام من القائمة."}
+              </p>
+            ) : null}
             <div
               role="group"
               aria-label="طريقة تحديد مكان الاستلام"
@@ -1013,8 +1093,9 @@ export default function CreateOrderPage() {
                     key={method}
                     type="button"
                     aria-pressed={selected}
+                    disabled={method === "gps" && dropoffGpsInUse}
                     onClick={() => selectPickupMethod(method)}
-                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-100 ${
+                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 ${
                       selected
                         ? "border-emerald-500 bg-emerald-50 text-emerald-800"
                         : "border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
@@ -1062,7 +1143,12 @@ export default function CreateOrderPage() {
                   <button
                     type="button"
                     onClick={locatePickupPin}
-                    disabled={isLocatingPickupPin || isLoadingAreas || areas.length === 0}
+                    disabled={
+                      isLocatingPickupPin ||
+                      dropoffGpsInUse ||
+                      isLoadingAreas ||
+                      areas.length === 0
+                    }
                     className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60"
                   >
                     {isLocatingPickupPin ? "جارٍ تحديد موقعك..." : "📍 تحديد موقعي الحالي"}
@@ -1070,12 +1156,7 @@ export default function CreateOrderPage() {
                   {pickupPin ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        locationRequestId.current.pickup += 1;
-                        setPickupPin(null);
-                        setGpsPickupAreaId(null);
-                        setPickupPinMessage("");
-                      }}
+                      onClick={clearPickupPin}
                       className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-gray-700 transition hover:bg-gray-50"
                     >
                       إزالة الموقع
@@ -1170,11 +1251,16 @@ export default function CreateOrderPage() {
               isLocating={locating === "dropoff"}
               locateDisabled={
                 locating !== null ||
+                pickupGpsInUse ||
                 (gpsUsedFor !== null && gpsUsedFor !== "dropoff")
               }
               locateDisabledHint={
                 locating !== null && locating !== "dropoff"
                   ? "جارٍ تحديد الموقع في المكان الآخر."
+                  : pickupGpsInUse
+                    ? hasPickupGpsLocation
+                      ? "تم تحديد موقعك في الاستلام. اختر منطقة التسليم من القائمة."
+                      : "جارٍ تحديد موقعك في الاستلام. انتظر انتهاء التحديد أولًا."
                   : gpsUsedFor !== null && gpsUsedFor !== "dropoff"
                     ? "لقد استخدمت تحديد الموقع بالفعل في الوجهة الأخرى."
                     : undefined
@@ -1192,6 +1278,15 @@ export default function CreateOrderPage() {
               onLocate={() => locateArea("dropoff")}
               onClearGps={() => clearGpsSuggestion("dropoff")}
             />
+            {hasDropoffGpsLocation || locating === "dropoff" ? (
+              <button
+                type="button"
+                onClick={() => clearGpsSuggestion("dropoff")}
+                className="mt-3 min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                {locating === "dropoff" ? "إلغاء تحديد الموقع" : "إزالة موقع التسليم"}
+              </button>
+            ) : null}
             <label
               htmlFor="dropoff-details"
               className="mt-4 block text-xs font-semibold text-gray-600"
