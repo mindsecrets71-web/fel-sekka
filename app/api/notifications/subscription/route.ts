@@ -43,9 +43,12 @@ export async function POST(request: Request) {
         await prisma.$transaction(async (transaction) => {
           const existing = await transaction.pushSubscription.findUnique({
             where: { endpoint: subscription.endpoint },
-            select: { id: true, customerId: true },
+            select: { id: true, customerId: true, courierId: true },
           });
-          if (existing && existing.customerId !== customerId) {
+          if (
+            existing &&
+            (existing.customerId !== customerId || existing.courierId !== null)
+          ) {
             throw new SubscriptionOwnershipConflictError();
           }
 

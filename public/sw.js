@@ -106,11 +106,34 @@ self.addEventListener("push", (event) => {
     body: typeof payload.body === "string" ? payload.body : "",
     tag,
     renotify: false,
-    data: { url: typeof payload.url === "string" ? payload.url : "/" },
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    data: {
+      url: typeof payload.url === "string" ? payload.url : "/courier",
+      orderId: typeof payload.orderId === "string" ? payload.orderId : null,
+    },
   };
 
   const title = typeof payload.title === "string" ? payload.title : "تحديث الطلب";
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(title, options),
+      typeof payload.orderId === "string"
+        ? self.clients
+            .matchAll({ type: "window", includeUncontrolled: true })
+            .then((clients) =>
+              Promise.all(
+                clients.map((client) =>
+                  client.postMessage({
+                    type: "NEW_ORDER",
+                    orderId: payload.orderId,
+                  }),
+                ),
+              ),
+            )
+        : Promise.resolve(),
+    ]),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

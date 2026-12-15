@@ -569,7 +569,9 @@ function TrackOrderContent() {
               role="status"
               className="mb-5 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-emerald-800"
             >
-              <p className="font-extrabold">تم إرسال طلبك بنجاح</p>
+              <p className="font-extrabold">
+                تم استلام طلبك! مندوب الشحن هيتصل بيك خلال دقائق.
+              </p>
               <p className="mt-1 text-sm">
                 رقم الطلب:{" "}
                 <strong dir="ltr">{formatCustomerOrderNumber(activeOrder.orderNumber)}</strong>

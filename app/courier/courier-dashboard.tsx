@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
-import { LoaderCircle, LogOut, Power, Search, Truck } from "lucide-react";
+import { Bell, LoaderCircle, LogOut, Power, Search, Truck } from "lucide-react";
 import { COURIER_REPORT_DELAY_MS } from "@/lib/order-workflow";
 
 type CourierProfile = {
@@ -52,6 +52,13 @@ const reportReasonOptions: { code: ReportReasonCode; label: string }[] = [
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function urlBase64ToUint8Array(base64: string) {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const normalized = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(normalized);
+  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
 }
 
 function parseCourierOrder(value: unknown): CourierOrder | null {
@@ -225,6 +232,18 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [deliveredToday, setDeliveredToday] = useState<number | null>(null);
   const [statsError, setStatsError] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermission | "unsupported">(() =>
+      typeof window === "undefined"
+        ? "default"
+        : "Notification" in window
+          ? Notification.permission
+          : "unsupported",
+    );
+  const [notificationMessage, setNotificationMessage] = useState("");
+  const [isEnablingNotifications, setIsEnablingNotifications] = useState(false);
+  const [newOrderToast, setNewOrderToast] = useState("");
+  const audioContextRef = useRef<AudioContext | null>(null);
   const reportEligibleAt =
     activeOrder?.assignedAt === null || activeOrder?.assignedAt === undefined
       ? null
@@ -238,6 +257,31 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       ? Math.max(1, Math.ceil(Math.max(0, reportEligibleAt - now) / 60_000))
       : null;
   const hasActiveOrder = activeOrder !== null;
+
+  const playNewOrderTone = useCallback(async () => {
+    try {
+      const context =
+        audioContextRef.current ??
+        (audioContextRef.current = new window.AudioContext());
+      await context.resume();
+      const now = context.currentTime;
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      gain.connect(context.destination);
+
+      const oscillator = context.createOscillator();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(880, now);
+      oscillator.frequency.setValueAtTime(1180, now + 0.16);
+      oscillator.connect(gain);
+      oscillator.start(now);
+      oscillator.stop(now + 0.34);
+    } catch (error) {
+      console.error("Failed to play new-order tone:", error);
+    }
+  }, []);
 
   const refreshOrders = useCallback(async () => {
     try {
@@ -378,6 +422,98 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     );
     return () => window.clearInterval(intervalId);
   }, [hasActiveOrder, openOrders.length]);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+
+    const handleServiceWorkerMessage = (event: MessageEvent<unknown>) => {
+      if (!isRecord(event.data) || event.data.type !== "NEW_ORDER") return;
+      setNewOrderToast("طلب جديد وصل!");
+      void playNewOrderTone();
+    };
+
+    navigator.serviceWorker.addEventListener(
+      "message",
+      handleServiceWorkerMessage,
+    );
+    return () =>
+      navigator.serviceWorker.removeEventListener(
+        "message",
+        handleServiceWorkerMessage,
+      );
+  }, [playNewOrderTone]);
+
+  useEffect(() => {
+    if (!newOrderToast) return;
+    const timeoutId = window.setTimeout(() => setNewOrderToast(""), 5_000);
+    return () => window.clearTimeout(timeoutId);
+  }, [newOrderToast]);
+
+  async function enableNotifications() {
+    setIsEnablingNotifications(true);
+    setNotificationMessage("");
+    try {
+      if (
+        !("Notification" in window) ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window)
+      ) {
+        setNotificationPermission("unsupported");
+        throw new Error("الإشعارات غير مدعومة في هذا المتصفح.");
+      }
+      if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) {
+        throw new Error("خدمة الإشعارات غير مهيأة بعد.");
+      }
+
+      const permission =
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
+      setNotificationPermission(permission);
+      if (permission !== "granted") {
+        throw new Error("تم رفض إذن الإشعارات. يمكنك تفعيله من إعدادات المتصفح.");
+      }
+
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      const subscription =
+        (await registration.pushManager.getSubscription()) ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(
+            process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
+          ),
+        }));
+
+      const response = await fetch(
+        "/api/courier/notifications/subscription",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(subscription.toJSON()),
+        },
+      );
+      const responseBody: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          isRecord(responseBody) && typeof responseBody.error === "string"
+            ? responseBody.error
+            : "تعذر حفظ اشتراك الإشعارات.";
+        throw new Error(message);
+      }
+
+      const context =
+        audioContextRef.current ??
+        (audioContextRef.current = new window.AudioContext());
+      await context.resume();
+      setNotificationMessage("تم تفعيل إشعارات الطلبات على هذا الجهاز.");
+    } catch (error) {
+      setNotificationMessage(
+        error instanceof Error ? error.message : "تعذر تفعيل الإشعارات.",
+      );
+    } finally {
+      setIsEnablingNotifications(false);
+    }
+  }
 
   async function toggleAvailability() {
     setIsUpdating(true);
@@ -529,6 +665,15 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
           </p>
         ) : null}
 
+        {newOrderToast ? (
+          <p
+            role="status"
+            className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-extrabold text-emerald-800"
+          >
+            {newOrderToast}
+          </p>
+        ) : null}
+
         <section className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -564,6 +709,25 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
               {isUpdating ? "جارٍ التحديث..." : isAvailable ? "التحول إلى غير متاح" : "التحول إلى متاح"}
             </button>
             {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{error}</p> : null}
+
+            <button
+              type="button"
+              onClick={() => void enableNotifications()}
+              disabled={isEnablingNotifications || notificationPermission === "unsupported"}
+              className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-teal-200 bg-teal-50 px-5 font-extrabold text-teal-900 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isEnablingNotifications ? (
+                <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+              ) : (
+                <Bell aria-hidden="true" className="h-5 w-5" />
+              )}
+              {isEnablingNotifications ? "جارٍ تفعيل الإشعارات..." : "تفعيل الإشعارات"}
+            </button>
+            {notificationMessage ? (
+              <p role="status" className="mt-3 text-sm font-semibold text-slate-700">
+                {notificationMessage}
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-col justify-between rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm sm:p-6">

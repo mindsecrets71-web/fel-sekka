@@ -142,6 +142,7 @@ model Courier {
   assignments        DeliveryAssignment[]
   deliveryReports    DeliveryReport[]
   orders             Order[]
+  pushSubscriptions  PushSubscription[]
   ratings            Rating[]
 }
 
@@ -281,7 +282,8 @@ model OrderEvent {
 
 model PushSubscription {
   id             String                     @id @default(uuid())
-  customerId     String
+  customerId     String?
+  courierId      String?
   endpoint       String                     @unique
   p256dh         String                     @db.VarChar(255)
   auth           String                     @db.VarChar(255)
@@ -290,9 +292,11 @@ model PushSubscription {
   createdAt      DateTime                   @default(now())
   updatedAt      DateTime                   @updatedAt
   deliveries     PushNotificationDelivery[]
-  customer       Customer                   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer       Customer?                  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  courier        Courier?                   @relation(fields: [courierId], references: [id], onDelete: Cascade)
 
   @@index([customerId, isActive])
+  @@index([courierId, isActive])
 }
 
 model OrderNotificationEvent {

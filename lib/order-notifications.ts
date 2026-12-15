@@ -17,6 +17,82 @@ export function isWebPushConfigured() {
   return getVapidConfiguration() !== null;
 }
 
+export async function sendNewCourierOrderPush(orderId: string) {
+  const vapid = getVapidConfiguration();
+  if (!vapid) return;
+
+  const recentCutoff = new Date(Date.now() - 15 * 60 * 1000);
+  const couriers = await prisma.courier.findMany({
+    where: {
+      isActive: true,
+      isAvailable: true,
+      lastSeenAt: { gte: recentCutoff },
+    },
+    select: {
+      id: true,
+      pushSubscriptions: {
+        where: { isActive: true },
+        select: {
+          id: true,
+          endpoint: true,
+          p256dh: true,
+          auth: true,
+          expirationTime: true,
+        },
+      },
+    },
+  });
+
+  const subscriptions = couriers.flatMap((courier) =>
+    courier.pushSubscriptions.map((subscription) => ({
+      courierId: courier.id,
+      subscription,
+    })),
+  );
+  if (subscriptions.length === 0) return;
+
+  webPush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+  const payload = JSON.stringify({
+    title: "طلب جديد",
+    body: "يوجد طلب جديد متاح للقبول",
+    orderId,
+  });
+
+  await Promise.all(
+    subscriptions.map(async ({ courierId, subscription }) => {
+      try {
+        await webPush.sendNotification(
+          {
+            endpoint: subscription.endpoint,
+            expirationTime: subscription.expirationTime?.getTime() ?? null,
+            keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+          },
+          payload,
+          { TTL: 3600 },
+        );
+      } catch (error) {
+        const statusCode = getPushStatusCode(error);
+        if (statusCode === 404 || statusCode === 410) {
+          await prisma.pushSubscription.updateMany({
+            where: {
+              id: subscription.id,
+              courierId,
+              isActive: true,
+            },
+            data: { isActive: false },
+          });
+        }
+        console.error("Failed to send courier order push:", {
+          courierId,
+          subscriptionId: subscription.id,
+          statusCode,
+          error,
+        });
+      }
+    }),
+  );
+}
+
 export async function enqueueOrderNotification(
   transaction: Prisma.TransactionClient,
   orderId: string,

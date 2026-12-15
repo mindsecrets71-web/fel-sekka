@@ -7,7 +7,10 @@ import { prisma } from "@/lib/db";
 import { getApprovedAreaFare } from "@/lib/approved-area-fares";
 import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { createOrderSchema, isValidCustomerPhone } from "@/lib/order-validation";
-import { recordOrderNotification } from "@/lib/order-notifications";
+import {
+  recordOrderNotification,
+  sendNewCourierOrderPush,
+} from "@/lib/order-notifications";
 import { FINAL_CUSTOMER_ORDER_STATUS_CODES } from "@/lib/order-workflow";
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -504,6 +507,14 @@ export async function POST(request: Request) {
           creation.createdOrder.id,
           "received",
         );
+        try {
+          await sendNewCourierOrderPush(creation.createdOrder.id);
+        } catch (error) {
+          console.error("New order was saved but courier push dispatch failed.", {
+            orderId: creation.createdOrder.id,
+            error,
+          });
+        }
 
         console.info("New delivery order received:", creation.createdOrder.orderNumber);
         return NextResponse.json(
