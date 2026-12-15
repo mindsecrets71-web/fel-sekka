@@ -319,7 +319,6 @@ export async function POST(request: Request) {
           {
             orderNumber: result.orderNumber,
             statusCode: "waiting_assignment",
-            farePriceEgp: result.farePriceEgp,
             notificationStatus: notification.status,
             notificationWarning: notification.warning,
           },

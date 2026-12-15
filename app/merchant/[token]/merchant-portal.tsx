@@ -7,7 +7,6 @@ import {
   LoaderCircle,
   LocateFixed,
   MapPin,
-  PackageCheck,
   Phone,
   Store,
 } from "lucide-react";
@@ -30,7 +29,7 @@ type MerchantInfo = {
 type FareQuote =
   | { status: "idle" | "loading" | "unavailable" }
   | { status: "available"; priceEgp: string };
-type SubmissionResult = { orderNumber: string; farePriceEgp?: string };
+type SubmissionResult = { orderNumber: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -84,13 +83,6 @@ function parseAreas(value: unknown): SearchableSelectOption[] {
 async function readError(response: Response, fallback: string) {
   const body: unknown = await response.json().catch(() => null);
   return isRecord(body) && typeof body.error === "string" ? body.error : fallback;
-}
-
-function formatPrice(price: string) {
-  return new Intl.NumberFormat("en-EG", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(Number(price));
 }
 
 export default function MerchantPortal({ token }: { token: string }) {
@@ -321,11 +313,7 @@ export default function MerchantPortal({ token }: { token: string }) {
       if (!isRecord(body) || typeof body.orderNumber !== "string") {
         throw new Error("استجابة إرسال الطلب غير صالحة.");
       }
-      setSubmission({
-        orderNumber: body.orderNumber,
-        farePriceEgp:
-          typeof body.farePriceEgp === "string" ? body.farePriceEgp : fareQuote.priceEgp,
-      });
+      setSubmission({ orderNumber: body.orderNumber });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "تعذر إرسال الطلب.");
     } finally {
@@ -390,7 +378,7 @@ export default function MerchantPortal({ token }: { token: string }) {
             إرسال طلب جديد
           </h1>
           <p className="mt-2 text-sm leading-6 text-gray-500">
-            أدخل بيانات العميل واختر منطقة التسليم لعرض سعر المشوار.
+            أدخل بيانات العميل واختر منطقة التسليم لإرسال الطلب.
           </p>
         </motion.header>
 
@@ -408,12 +396,6 @@ export default function MerchantPortal({ token }: { token: string }) {
               <p className="mt-2 text-sm text-gray-600">رقم الطلب</p>
               <p className="mt-1 text-xl font-extrabold text-teal-800" dir="ltr">
                 {submission.orderNumber}
-              </p>
-              <p className="mt-4 text-sm text-gray-600">
-                السعر:{" "}
-                <strong className="text-gray-950">
-                  {submission.farePriceEgp ? formatPrice(submission.farePriceEgp) : "—"} جنيه
-                </strong>
               </p>
             </motion.section>
           ) : (
@@ -535,44 +517,6 @@ export default function MerchantPortal({ token }: { token: string }) {
                     />
                   </label>
                 </section>
-
-                <AnimatePresence initial={false}>
-                  {dropoffAreaId !== null && (
-                    <motion.section
-                      key={dropoffAreaId}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      className="rounded-2xl bg-gradient-to-br from-teal-600 to-teal-700 p-5 text-white shadow-lg shadow-teal-900/10"
-                    >
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <p className="text-sm font-bold text-teal-50">سعر المشوار</p>
-                          <p className="mt-1 text-xs text-teal-100">
-                            من {merchant.pickupArea.nameAr} إلى{" "}
-                            {areas.find((area) => area.value === dropoffAreaId)?.label}
-                          </p>
-                        </div>
-                        <PackageCheck aria-hidden="true" className="h-6 w-6 text-teal-100" />
-                      </div>
-                      {fareQuote.status === "loading" ? (
-                        <div className="mt-4 flex h-12 items-center gap-2 text-teal-50">
-                          <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
-                          جارٍ حساب السعر...
-                        </div>
-                      ) : fareQuote.status === "available" ? (
-                        <p className="mt-3 text-4xl font-black" dir="ltr">
-                          {formatPrice(fareQuote.priceEgp)}
-                          <span className="mr-2 text-base font-bold text-teal-100">جنيه</span>
-                        </p>
-                      ) : (
-                        <p role="status" className="mt-3 text-sm font-semibold text-teal-50">
-                          السعر غير متاح لهذا المشوار حاليًا.
-                        </p>
-                      )}
-                    </motion.section>
-                  )}
-                </AnimatePresence>
 
                 {submitError && (
                   <p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm font-semibold text-red-800">
