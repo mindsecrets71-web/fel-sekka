@@ -173,14 +173,17 @@ function getAddressDetail(
     : null;
 }
 
-function getPickupDirectionsUrl(order: CourierOrder) {
-  const hasCoordinates = hasPickupCoordinates(order);
-  const destination = hasCoordinates
+function getCustomerDirectionsUrl(order: CourierOrder) {
+  const pickupCoordinates = hasPickupCoordinates(order);
+  const dropoffCoordinates = hasDropoffCoordinates(order);
+  const destination = pickupCoordinates
     ? `${order.pickupLatitude},${order.pickupLongitude}`
-    : [order.pickupAreaName, order.governorateName].filter(Boolean).join("، ");
+    : dropoffCoordinates
+      ? `${order.dropoffLatitude},${order.dropoffLongitude}`
+      : [order.pickupAreaName, order.governorateName].filter(Boolean).join("، ");
   if (!destination) return null;
 
-  const destinationParameter = hasCoordinates
+  const destinationParameter = pickupCoordinates || dropoffCoordinates
     ? destination
     : encodeURIComponent(destination);
   return `https://www.google.com/maps/dir/?api=1&destination=${destinationParameter}&travelmode=driving`;
@@ -910,9 +913,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
               >
                 اتصل بالعميل
               </a>
-              {getPickupDirectionsUrl(activeOrder) ? (
+              {getCustomerDirectionsUrl(activeOrder) ? (
                 <a
-                  href={getPickupDirectionsUrl(activeOrder) ?? undefined}
+                  href={getCustomerDirectionsUrl(activeOrder) ?? undefined}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-3 flex min-h-14 w-full items-center justify-center rounded-xl bg-emerald-600 px-5 text-lg font-extrabold text-white shadow-sm transition hover:bg-emerald-700"
