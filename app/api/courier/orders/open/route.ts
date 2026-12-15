@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getActiveCourierAccess } from "@/lib/courier-session";
-import { ACTIVE_COURIER_ORDER_STATUS_CODES } from "@/lib/dispatch";
 import { prisma } from "@/lib/db";
 
 export async function GET() {
@@ -17,30 +16,24 @@ export async function GET() {
       );
     }
 
-    const activeOrder = await prisma.order.findFirst({
-      where: {
-        courierId: access.courier.id,
-        status: { is: { code: { in: [...ACTIVE_COURIER_ORDER_STATUS_CODES] } } },
-      },
-      select: { id: true },
+    const openOrdersWhere = {
+      courierId: null,
+      status: { is: { code: "waiting_assignment" } },
+    } as const;
+    console.log("Open courier orders filter:", {
+      courierId: access.courier.id,
+      where: openOrdersWhere,
     });
-    if (activeOrder) {
-      return NextResponse.json(
-        { orders: [] },
-        { headers: { "Cache-Control": "no-store" } },
-      );
-    }
 
     const orders = await prisma.order.findMany({
-      where: {
-        courierId: null,
-        status: { is: { code: "waiting_assignment" } },
-      },
+      where: openOrdersWhere,
       select: {
         id: true,
         orderNumber: true,
         createdAt: true,
         details: true,
+        merchantId: true,
+        customerName: true,
         customerPhone: true,
         pickupGovernorateName: true,
         pickupAreaName: true,
@@ -70,7 +63,10 @@ export async function GET() {
             name: order.customer.fullName ?? "عميل",
             phone: order.customerPhone ?? order.customer.phone,
           },
+          merchantId: order.merchantId,
           merchantName: order.merchant?.name ?? null,
+          customerName: order.customerName ?? order.customer.fullName ?? "عميل",
+          customerPhone: order.customerPhone ?? order.customer.phone,
           pickupLatitude:
             order.pickupLatitude ??
             (order.pickupLat === null ? null : Number(order.pickupLat)),

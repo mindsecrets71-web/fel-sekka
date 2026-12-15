@@ -15,6 +15,7 @@ const merchantOrderSchema = z
   .object({
     token: z.string().regex(/^[a-f0-9]{64}$/i),
     idempotencyKey: z.string().uuid(),
+    customerName: z.string().trim().min(2).max(100),
     customerPhone: z.string().trim().regex(/^01[0125]\d{8}$/),
     dropoffAreaId: z.number().int().positive(),
     dropoffAddress: z.string().trim().max(300).optional().default(""),
@@ -46,12 +47,14 @@ function createOrderNumber() {
 
 function matchesSubmission(
   order: {
+    customerName: string | null;
     customerPhone: string | null;
     pickupAreaId: number | null;
     dropoffAreaId: number | null;
     dropoffAddress: string | null;
   },
   input: {
+    customerName: string;
     customerPhone: string;
     pickupAreaId: number;
     dropoffAreaId: number;
@@ -59,6 +62,7 @@ function matchesSubmission(
   },
 ) {
   return (
+    order.customerName === input.customerName &&
     order.customerPhone === input.customerPhone &&
     order.pickupAreaId === input.pickupAreaId &&
     order.dropoffAreaId === input.dropoffAreaId &&
@@ -89,6 +93,7 @@ export async function POST(request: Request) {
   }
 
   const input = {
+    customerName: parsed.data.customerName,
     customerPhone: parsed.data.customerPhone,
     dropoffAreaId: parsed.data.dropoffAreaId,
     dropoffAddress: parsed.data.dropoffAddress || null,
@@ -141,6 +146,7 @@ export async function POST(request: Request) {
               },
               select: {
                 orderNumber: true,
+                customerName: true,
                 customerPhone: true,
                 pickupAreaId: true,
                 dropoffAreaId: true,
@@ -200,7 +206,7 @@ export async function POST(request: Request) {
             const customer = await transaction.customer.create({
               data: {
                 email: `merchant-order-${randomUUID()}@fel-sekka.invalid`,
-                fullName: "عميل المحل",
+                fullName: input.customerName,
                 phone: input.customerPhone,
               },
               select: { id: true },
@@ -211,6 +217,7 @@ export async function POST(request: Request) {
                 orderNumber: createOrderNumber(),
                 customerId: customer.id,
                 merchantId: merchant.id,
+                customerName: input.customerName,
                 customerPhone: input.customerPhone,
                 statusId: waitingStatus.id,
                 pickupGovernorateName: pickupArea.governorate.nameAr,
@@ -228,6 +235,7 @@ export async function POST(request: Request) {
                 dropoffAreaId: dropoffArea.id,
                 dropoffAreaName: dropoffArea.nameAr,
                 dropoffAddress: input.dropoffAddress,
+                details: input.dropoffAddress,
                 dropoffSource: "manual",
                 farePriceEgp: new Prisma.Decimal(farePriceEgp),
                 idempotencyKey: parsed.data.idempotencyKey,
@@ -344,6 +352,7 @@ export async function POST(request: Request) {
               },
               select: {
                 orderNumber: true,
+                customerName: true,
                 customerPhone: true,
                 pickupAreaId: true,
                 dropoffAreaId: true,

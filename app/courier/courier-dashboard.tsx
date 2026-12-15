@@ -16,7 +16,10 @@ type CourierOrder = {
   orderNumber: string;
   createdAt: string;
   customer: { name: string; phone: string };
+  merchantId: string | null;
   merchantName: string | null;
+  customerName: string;
+  customerPhone: string;
   pickupLatitude: number | null;
   pickupLongitude: number | null;
   pickupAreaName: string | null;
@@ -71,6 +74,9 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     !Number.isFinite(Date.parse(value.createdAt)) ||
     typeof value.customer.name !== "string" ||
     typeof value.customer.phone !== "string" ||
+    !(typeof value.merchantId === "string" || value.merchantId === null) ||
+    !(typeof value.customerName === "string" || value.customerName === null) ||
+    !(typeof value.customerPhone === "string" || value.customerPhone === null) ||
     !(typeof value.pickupLatitude === "number" || value.pickupLatitude === null) ||
     !(typeof value.pickupLongitude === "number" || value.pickupLongitude === null) ||
     !(typeof value.pickupAreaName === "string" || value.pickupAreaName === null) ||
@@ -92,7 +98,10 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     orderNumber: value.orderNumber,
     createdAt: value.createdAt,
     customer: { name: value.customer.name, phone: value.customer.phone },
+    merchantId: value.merchantId,
     merchantName: value.merchantName,
+    customerName: value.customerName ?? value.customer.name,
+    customerPhone: value.customerPhone ?? value.customer.phone,
     pickupLatitude: value.pickupLatitude,
     pickupLongitude: value.pickupLongitude,
     pickupAreaName: value.pickupAreaName,
@@ -770,44 +779,65 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   {activeOrder.status.nameAr}
                 </span>
               </div>
-              <dl className="mt-4 space-y-3 text-sm text-slate-700">
-                <div><dt className="font-bold">اسم العميل</dt><dd>{activeOrder.customer.name}</dd></div>
-                {activeOrder.merchantName ? (
+              {activeOrder.merchantId ? (
+                <div className="mt-4">
+                  <p className="rounded-xl bg-amber-50 px-4 py-3 text-lg font-black text-amber-900">
+                    🏪 طلب من محل: {activeOrder.merchantName ?? "محل"}
+                  </p>
+                  <dl className="mt-4 space-y-3 text-sm text-slate-700">
+                    <div>
+                      <dt className="font-bold">بيانات التسليم</dt>
+                      <dd className="mt-1 font-extrabold text-slate-900">
+                        {activeOrder.customerName}
+                      </dd>
+                      <dd dir="ltr" className="mt-1 text-right text-xl font-extrabold text-slate-900">
+                        {activeOrder.customerPhone}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-bold">منطقة التسليم</dt>
+                      <dd>{getRegionName(activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName)}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-bold">تفاصيل الطلب</dt>
+                      <dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd>
+                    </div>
+                  </dl>
+                </div>
+              ) : (
+                <dl className="mt-4 space-y-3 text-sm text-slate-700">
+                  <div><dt className="font-bold">اسم العميل</dt><dd>{activeOrder.customer.name}</dd></div>
                   <div>
-                    <dt className="font-bold">اسم المحل</dt>
-                    <dd>{activeOrder.merchantName}</dd>
+                    <dt className="font-bold">رقم الهاتف</dt>
+                    <dd dir="ltr" className="mt-1 text-right text-xl font-extrabold text-slate-900">
+                      {activeOrder.customer.phone}
+                    </dd>
                   </div>
-                ) : null}
-                <div>
-                  <dt className="font-bold">رقم الهاتف</dt>
-                  <dd dir="ltr" className="mt-1 text-right text-xl font-extrabold text-slate-900">
-                    {activeOrder.customer.phone}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-bold">منطقة الاستلام</dt>
-                  <dd>{getRegionName(activeOrder.pickupAreaName, activeOrder.governorateName)}</dd>
-                  {hasPickupCoordinates(activeOrder) ? (
-                    <dd className="mt-1">
-                      <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
-                        📍 العميل حدد موقعه
-                      </span>
-                    </dd>
-                  ) : null}
-                </div>
-                <div>
-                  <dt className="font-bold">منطقة التسليم</dt>
-                  <dd>{getRegionName(activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName)}</dd>
-                  {hasDropoffCoordinates(activeOrder) ? (
-                    <dd className="mt-1">
-                      <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
-                        📍 العميل حدد موقعه
-                      </span>
-                    </dd>
-                  ) : null}
-                </div>
-                <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
-              </dl>
+                  <div>
+                    <dt className="font-bold">منطقة الاستلام</dt>
+                    <dd>{getRegionName(activeOrder.pickupAreaName, activeOrder.governorateName)}</dd>
+                    {hasPickupCoordinates(activeOrder) ? (
+                      <dd className="mt-1">
+                        <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                          📍 العميل حدد موقعه
+                        </span>
+                      </dd>
+                    ) : null}
+                  </div>
+                  <div>
+                    <dt className="font-bold">منطقة التسليم</dt>
+                    <dd>{getRegionName(activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName)}</dd>
+                    {hasDropoffCoordinates(activeOrder) ? (
+                      <dd className="mt-1">
+                        <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                          📍 العميل حدد موقعه
+                        </span>
+                      </dd>
+                    ) : null}
+                  </div>
+                  <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
+                </dl>
+              )}
               <div className="mt-4">
                 <button
                   type="button"
@@ -823,7 +853,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 </p>
               ) : null}
               <a
-                href={`tel:${activeOrder.customer.phone.replace(/[^\d+]/g, "")}`}
+                href={`tel:${(activeOrder.merchantId ? activeOrder.customerPhone : activeOrder.customer.phone).replace(/[^\d+]/g, "")}`}
                 className="mt-5 flex min-h-14 w-full items-center justify-center rounded-xl bg-teal-700 px-5 text-lg font-extrabold text-white shadow-sm transition hover:bg-teal-800"
               >
                 اتصل بالعميل
@@ -835,7 +865,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   rel="noopener noreferrer"
                   className="mt-3 flex min-h-14 w-full items-center justify-center rounded-xl bg-emerald-600 px-5 text-lg font-extrabold text-white shadow-sm transition hover:bg-emerald-700"
                 >
-                  فتح موقع العميل / الاتجاهات
+                  {activeOrder.merchantId ? "الاتجاهات للمحل" : "فتح موقع العميل / الاتجاهات"}
                 </a>
               ) : null}
               <div className="mt-3 grid grid-cols-2 gap-3">
@@ -1028,9 +1058,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     <dl className="mt-4 flex-1 space-y-3 text-sm text-slate-700">
                       <div className="rounded-xl bg-slate-50 p-3">
                         <dt className="text-xs font-bold text-slate-500">اسم العميل</dt>
-                        <dd className="mt-1 font-bold text-slate-900">{order.customer.name}</dd>
+                        <dd className="mt-1 font-bold text-slate-900">{order.customerName}</dd>
                         <dd dir="ltr" className="mt-1 text-right font-extrabold text-slate-900">
-                          {order.customer.phone}
+                          {order.customerPhone}
                         </dd>
                       </div>
                       {order.merchantName ? (

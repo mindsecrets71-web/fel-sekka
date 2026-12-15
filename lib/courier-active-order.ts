@@ -13,6 +13,8 @@ export async function getCourierActiveOrder(courierId: string) {
       createdAt: true,
       assignedAt: true,
       details: true,
+      merchantId: true,
+      customerName: true,
       customerPhone: true,
       pickupGovernorateName: true,
       pickupAreaName: true,
@@ -52,7 +54,10 @@ export async function getCourierActiveOrder(courierId: string) {
           name: order.customer.fullName ?? "عميل",
           phone: order.customerPhone ?? order.customer.phone,
         },
+        merchantId: order.merchantId,
         merchantName: order.merchant?.name ?? null,
+        customerName: order.customerName ?? order.customer.fullName ?? "عميل",
+        customerPhone: order.customerPhone ?? order.customer.phone,
         pickupLatitude:
           order.pickupLatitude ??
           (order.pickupLat === null ? null : Number(order.pickupLat)),

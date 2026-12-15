@@ -215,6 +215,7 @@ model Order {
   farePriceEgp           Decimal?                 @db.Decimal(10, 2)
   pickupAreaId           Int?
   customerPhone          String?
+  customerName           String?
   merchantId             String?
   courier                Courier?                 @relation(fields: [courierId], references: [id])
   customer               Customer                 @relation(fields: [customerId], references: [id])

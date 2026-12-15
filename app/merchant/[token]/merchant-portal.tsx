@@ -93,6 +93,7 @@ export default function MerchantPortal({ token }: { token: string }) {
   const [isLoading, setIsLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
   const [isInvalidLink, setIsInvalidLink] = useState(false);
+  const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [dropoffAreaId, setDropoffAreaId] = useState<number | null>(null);
   const [dropoffQuery, setDropoffQuery] = useState("");
@@ -276,9 +277,14 @@ export default function MerchantPortal({ token }: { token: string }) {
       setSubmitError("أدخل رقم هاتف مصريًا صحيحًا مكوّنًا من 11 رقمًا.");
       return;
     }
+    if (customerName.trim().length < 2) {
+      setSubmitError("أدخل اسم العميل.");
+      return;
+    }
 
     const basePayload = {
       token,
+      customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       dropoffAreaId,
       dropoffAddress: dropoffAddress.trim(),
@@ -487,6 +493,21 @@ export default function MerchantPortal({ token }: { token: string }) {
 
                 <section className="space-y-5 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
                   <div>
+                    <label htmlFor="merchant-customer-name" className="mb-2 block text-sm font-bold text-gray-800">
+                      اسم العميل
+                    </label>
+                    <input
+                      id="merchant-customer-name"
+                      type="text"
+                      maxLength={100}
+                      value={customerName}
+                      onChange={(event) => setCustomerName(event.target.value)}
+                      placeholder="اسم العميل النهائي"
+                      required
+                      className="min-h-12 w-full rounded-xl border border-gray-200 px-3 text-sm font-semibold outline-none transition placeholder:font-normal placeholder:text-gray-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-50"
+                    />
+                  </div>
+                  <div>
                     <label htmlFor="merchant-customer-phone" className="mb-2 block text-sm font-bold text-gray-800">
                       رقم هاتف العميل
                     </label>
@@ -556,6 +577,7 @@ export default function MerchantPortal({ token }: { token: string }) {
                     isSubmitting ||
                     isSavingLocation ||
                     !hasLocation ||
+                    customerName.trim().length < 2 ||
                     !/^01[0125]\d{8}$/.test(customerPhone.trim()) ||
                     dropoffAreaId === null ||
                     fareQuote.status !== "available"
