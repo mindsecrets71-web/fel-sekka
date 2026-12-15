@@ -110,6 +110,7 @@ export default function CreateOrderPage() {
     longitude: number;
   } | null>(null);
   const [pickupMethod, setPickupMethod] = useState<PickupMethod>("area");
+  const [dropoffMethod, setDropoffMethod] = useState<PickupMethod>("area");
   const [gpsPickupAreaId, setGpsPickupAreaId] = useState<number | null>(null);
   const [isLocatingPickupPin, setIsLocatingPickupPin] = useState(false);
   const [pickupPinMessage, setPickupPinMessage] = useState("");
@@ -678,6 +679,29 @@ export default function CreateOrderPage() {
     }
   }
 
+  function selectDropoffMethod(method: PickupMethod) {
+    if (method === "gps" && pickupGpsInUse) {
+      setLocationMessages((current) => ({
+        ...current,
+        dropoff: {
+          kind: "error",
+          text: "تم تحديد موقعك في الاستلام. اختر منطقة التسليم من القائمة.",
+        },
+      }));
+      return;
+    }
+
+    setDropoffMethod(method);
+    setFormError("");
+    if (
+      method === "gps" &&
+      !hasDropoffGpsLocation &&
+      locating !== "dropoff"
+    ) {
+      locateArea("dropoff");
+    }
+  }
+
   function locatePickupPin() {
     if (dropoffGpsInUse) {
       setPickupPinMessage(
@@ -793,12 +817,24 @@ export default function CreateOrderPage() {
     setPickupPin(null);
     setGpsPickupAreaId(null);
     setPickupPinMessage("");
-    setPickupMethod("area");
     setFormData((current) => ({
       ...current,
       pickupLat: null,
       pickupLng: null,
     }));
+  }
+
+  function removePickupGpsLocation() {
+    if (gpsSuggestion?.kind === "pickup") {
+      clearGpsSuggestion("pickup");
+      setPickupMethod("area");
+      setPickupPin(null);
+      setGpsPickupAreaId(null);
+      setPickupPinMessage("");
+      return;
+    }
+
+    clearPickupPin();
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -1139,7 +1175,7 @@ export default function CreateOrderPage() {
                 <p className="text-sm font-bold text-gray-800">
                   تحديد موقع الاستلام بدقة <span className="font-normal text-gray-500">(اختياري)</span>
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-3">
                   <button
                     type="button"
                     onClick={locatePickupPin}
@@ -1153,15 +1189,6 @@ export default function CreateOrderPage() {
                   >
                     {isLocatingPickupPin ? "جارٍ تحديد موقعك..." : "📍 تحديد موقعي الحالي"}
                   </button>
-                  {pickupPin ? (
-                    <button
-                      type="button"
-                      onClick={clearPickupPin}
-                      className="min-h-11 rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-gray-700 transition hover:bg-gray-50"
-                    >
-                      إزالة الموقع
-                    </button>
-                  ) : null}
                 </div>
                 {pickupPin ? (
                   <div className="mt-3 space-y-1">
@@ -1182,6 +1209,23 @@ export default function CreateOrderPage() {
                 ) : null}
               </div>
             )}
+            {pickupMethod === "area" &&
+            hasPickupGpsLocation &&
+            formData.pickupLat !== null &&
+            formData.pickupLng !== null ? (
+              <p dir="ltr" className="mt-3 text-left text-sm font-semibold text-emerald-800">
+                {formData.pickupLat.toFixed(6)}, {formData.pickupLng.toFixed(6)}
+              </p>
+            ) : null}
+            {hasPickupGpsLocation ? (
+              <button
+                type="button"
+                onClick={removePickupGpsLocation}
+                className="mt-3 min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                إزالة موقع الاستلام
+              </button>
+            ) : null}
             <label
               htmlFor="pickup-details"
               className="mt-4 block text-xs font-semibold text-gray-600"
@@ -1234,9 +1278,48 @@ export default function CreateOrderPage() {
                   مكان التسليم
                 </h2>
                 <p className="mt-0.5 text-xs text-gray-500">
-                  اختر وجهة وصول طلبك
+                  اختر منطقة أو حدد موقعك الحالي
                 </p>
               </div>
+            </div>
+            {pickupGpsInUse ? (
+              <p role="status" className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                {hasPickupGpsLocation
+                  ? "تم تحديد موقعك في الاستلام. اختر منطقة التسليم من القائمة."
+                  : "جارٍ تحديد موقعك في الاستلام. اختر منطقة التسليم من القائمة."}
+              </p>
+            ) : null}
+            <div
+              role="group"
+              aria-label="طريقة تحديد مكان التسليم"
+              className="mb-4 grid grid-cols-2 gap-2"
+            >
+              {([
+                ["area", "اختيار منطقة"],
+                ["gps", "موقعي الحالي"],
+              ] as const).map(([method, label]) => {
+                const selected = dropoffMethod === method;
+                return (
+                  <button
+                    key={method}
+                    type="button"
+                    aria-pressed={selected}
+                    disabled={method === "gps" && pickupGpsInUse}
+                    onClick={() => selectDropoffMethod(method)}
+                    className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-100 disabled:cursor-not-allowed disabled:opacity-50 ${
+                      selected
+                        ? "border-orange-500 bg-orange-50 text-orange-800"
+                        : "border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100"
+                    }`}
+                  >
+                    {method === "gps" ? (
+                      <MapPin aria-hidden="true" className="h-4 w-4" />
+                    ) : null}
+                    <span>{label}</span>
+                    {selected ? <Check aria-hidden="true" className="h-4 w-4" /> : null}
+                  </button>
+                );
+              })}
             </div>
             <SearchableSelect
               id="dropoff-area"
@@ -1248,26 +1331,10 @@ export default function CreateOrderPage() {
               isOpen={openAreaPicker === "dropoff"}
               options={options}
               disabled={isLoadingAreas || areas.length === 0}
-              isLocating={locating === "dropoff"}
-              locateDisabled={
-                locating !== null ||
-                pickupGpsInUse ||
-                (gpsUsedFor !== null && gpsUsedFor !== "dropoff")
-              }
-              locateDisabledHint={
-                locating !== null && locating !== "dropoff"
-                  ? "جارٍ تحديد الموقع في المكان الآخر."
-                  : pickupGpsInUse
-                    ? hasPickupGpsLocation
-                      ? "تم تحديد موقعك في الاستلام. اختر منطقة التسليم من القائمة."
-                      : "جارٍ تحديد موقعك في الاستلام. انتظر انتهاء التحديد أولًا."
-                  : gpsUsedFor !== null && gpsUsedFor !== "dropoff"
-                    ? "لقد استخدمت تحديد الموقع بالفعل في الوجهة الأخرى."
-                    : undefined
-              }
               hasGpsSuggestion={gpsUsedFor === "dropoff"}
               message={locationMessages.dropoff}
               tone="blue"
+              showLocateButton={false}
               onChange={(value) => updateArea("dropoff", value)}
               onQueryChange={(query, source) =>
                 updateAreaSearch("dropoff", query, source)
@@ -1275,13 +1342,46 @@ export default function CreateOrderPage() {
               onOpenChange={(isOpen) =>
                 setOpenAreaPicker(isOpen ? "dropoff" : null)
               }
-              onLocate={() => locateArea("dropoff")}
               onClearGps={() => clearGpsSuggestion("dropoff")}
             />
+            {dropoffMethod === "gps" || hasDropoffGpsLocation || locating === "dropoff" ? (
+              <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/70 p-4">
+                <p className="text-sm font-bold text-gray-800">
+                  تحديد موقع التسليم بدقة <span className="font-normal text-gray-500">(اختياري)</span>
+                </p>
+                {dropoffMethod === "gps" ? (
+                  <button
+                    type="button"
+                    onClick={() => locateArea("dropoff")}
+                    disabled={
+                      locating === "dropoff" ||
+                      pickupGpsInUse ||
+                      isLoadingAreas ||
+                      areas.length === 0
+                    }
+                    className="mt-3 min-h-11 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white transition hover:bg-sky-800 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {locating === "dropoff"
+                      ? "جارٍ تحديد موقعك..."
+                      : hasDropoffGpsLocation
+                        ? "إعادة تحديد موقعي"
+                        : "📍 تحديد موقعي الحالي"}
+                  </button>
+                ) : null}
+                {formData.dropoffLat !== null && formData.dropoffLng !== null ? (
+                  <p dir="ltr" className="mt-3 text-left text-sm font-semibold text-sky-800">
+                    {formData.dropoffLat.toFixed(6)}, {formData.dropoffLng.toFixed(6)}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {hasDropoffGpsLocation || locating === "dropoff" ? (
               <button
                 type="button"
-                onClick={() => clearGpsSuggestion("dropoff")}
+                onClick={() => {
+                  clearGpsSuggestion("dropoff");
+                  setDropoffMethod("area");
+                }}
                 className="mt-3 min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
               >
                 {locating === "dropoff" ? "إلغاء تحديد الموقع" : "إزالة موقع التسليم"}
