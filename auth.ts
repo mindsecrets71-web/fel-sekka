@@ -10,16 +10,36 @@ if (!authSecret) {
   throw new Error("The AUTH_SECRET environment variable is required.");
 }
 
+const sessionMaxAge = 30 * 24 * 60 * 60;
+const isProduction = process.env.NODE_ENV === "production";
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: authSecret,
+  useSecureCookies: isProduction,
+  session: {
+    strategy: "jwt",
+    maxAge: sessionMaxAge,
+  },
+  jwt: {
+    maxAge: sessionMaxAge,
+  },
   cookies: {
+    sessionToken: {
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isProduction,
+        path: "/",
+        maxAge: sessionMaxAge,
+      },
+    },
     pkceCodeVerifier: {
       options: {
         httpOnly: true,
-        sameSite: "none",
-        secure: true,
+        sameSite: "lax",
+        secure: isProduction,
         path: "/",
-        domain: process.env.NODE_ENV === "production" ? ".fel-sekka.vercel.app" : undefined,
+        maxAge: 15 * 60,
       },
     },
   },
