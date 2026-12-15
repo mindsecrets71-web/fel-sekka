@@ -16,6 +16,8 @@ export async function GET(_request: Request, { params }: RouteContext) {
         isActive: true,
         latitude: true,
         longitude: true,
+        pickupLatitude: true,
+        pickupLongitude: true,
         pickupArea: {
           select: {
             id: true,
@@ -44,6 +46,8 @@ export async function GET(_request: Request, { params }: RouteContext) {
           name: merchant.name,
           latitude: merchant.latitude === null ? null : Number(merchant.latitude),
           longitude: merchant.longitude === null ? null : Number(merchant.longitude),
+          pickupLatitude: merchant.pickupLatitude,
+          pickupLongitude: merchant.pickupLongitude,
           pickupArea: {
             id: merchant.pickupArea.id,
             nameAr: merchant.pickupArea.nameAr,

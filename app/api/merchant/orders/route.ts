@@ -107,6 +107,8 @@ export async function POST(request: Request) {
                 isActive: true,
                 latitude: true,
                 longitude: true,
+                pickupLatitude: true,
+                pickupLongitude: true,
                 pickupArea: {
                   select: {
                     id: true,
@@ -121,7 +123,10 @@ export async function POST(request: Request) {
             });
 
             if (!merchant?.isActive) return { kind: "invalid-merchant" as const };
-            if (merchant.latitude === null || merchant.longitude === null) {
+            if (
+              merchant.pickupLatitude === null ||
+              merchant.pickupLongitude === null
+            ) {
               return { kind: "location-required" as const };
             }
             const pickupArea = merchant.pickupArea;
@@ -213,11 +218,11 @@ export async function POST(request: Request) {
                 pickupAreaName: pickupArea.nameAr,
                 pickupAddress: null,
                 pickupLatitude:
-                  merchant.latitude === null ? null : Number(merchant.latitude),
+                  merchant.pickupLatitude,
                 pickupLongitude:
-                  merchant.longitude === null ? null : Number(merchant.longitude),
-                pickupLat: merchant.latitude,
-                pickupLng: merchant.longitude,
+                  merchant.pickupLongitude,
+                pickupLat: merchant.pickupLatitude,
+                pickupLng: merchant.pickupLongitude,
                 pickupSource: "gps",
                 dropoffGovernorateName: pickupArea.governorate.nameAr,
                 dropoffAreaId: dropoffArea.id,

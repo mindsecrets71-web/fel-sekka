@@ -41,6 +41,7 @@ export async function GET() {
         orderNumber: true,
         createdAt: true,
         details: true,
+        customerPhone: true,
         pickupGovernorateName: true,
         pickupAreaName: true,
         pickupAddress: true,
@@ -53,7 +54,8 @@ export async function GET() {
         dropoffAddress: true,
         dropoffLat: true,
         dropoffLng: true,
-        customer: { select: { fullName: true } },
+        customer: { select: { fullName: true, phone: true } },
+        merchant: { select: { name: true } },
       },
       orderBy: { createdAt: "asc" },
     });
@@ -66,7 +68,9 @@ export async function GET() {
           createdAt: order.createdAt.toISOString(),
           customer: {
             name: order.customer.fullName ?? "عميل",
+            phone: order.customerPhone ?? order.customer.phone,
           },
+          merchantName: order.merchant?.name ?? null,
           pickupLatitude:
             order.pickupLatitude ??
             (order.pickupLat === null ? null : Number(order.pickupLat)),

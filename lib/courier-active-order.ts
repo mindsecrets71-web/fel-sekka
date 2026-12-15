@@ -34,6 +34,7 @@ export async function getCourierActiveOrder(courierId: string) {
       },
       status: { select: { code: true, nameAr: true } },
       customer: { select: { fullName: true, phone: true } },
+      merchant: { select: { name: true } },
     },
     orderBy: [{ assignedAt: "desc" }, { createdAt: "desc" }],
   });
@@ -51,6 +52,7 @@ export async function getCourierActiveOrder(courierId: string) {
           name: order.customer.fullName ?? "عميل",
           phone: order.customerPhone ?? order.customer.phone,
         },
+        merchantName: order.merchant?.name ?? null,
         pickupLatitude:
           order.pickupLatitude ??
           (order.pickupLat === null ? null : Number(order.pickupLat)),

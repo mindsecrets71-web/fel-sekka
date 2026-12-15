@@ -15,7 +15,8 @@ type CourierOrder = {
   id: string;
   orderNumber: string;
   createdAt: string;
-  customer: { name: string };
+  customer: { name: string; phone: string };
+  merchantName: string | null;
   pickupLatitude: number | null;
   pickupLongitude: number | null;
   pickupAreaName: string | null;
@@ -69,6 +70,7 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     typeof value.createdAt !== "string" ||
     !Number.isFinite(Date.parse(value.createdAt)) ||
     typeof value.customer.name !== "string" ||
+    typeof value.customer.phone !== "string" ||
     !(typeof value.pickupLatitude === "number" || value.pickupLatitude === null) ||
     !(typeof value.pickupLongitude === "number" || value.pickupLongitude === null) ||
     !(typeof value.pickupAreaName === "string" || value.pickupAreaName === null) ||
@@ -79,7 +81,8 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     typeof value.dropoffGovernorateName !== "string" ||
     typeof value.pickupAddress !== "string" ||
     typeof value.dropoffAddress !== "string" ||
-    !(typeof value.details === "string" || value.details === null)
+    !(typeof value.details === "string" || value.details === null) ||
+    !(typeof value.merchantName === "string" || value.merchantName === null)
   ) {
     return null;
   }
@@ -88,7 +91,8 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     id: value.id,
     orderNumber: value.orderNumber,
     createdAt: value.createdAt,
-    customer: { name: value.customer.name },
+    customer: { name: value.customer.name, phone: value.customer.phone },
+    merchantName: value.merchantName,
     pickupLatitude: value.pickupLatitude,
     pickupLongitude: value.pickupLongitude,
     pickupAreaName: value.pickupAreaName,
@@ -768,6 +772,12 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
               </div>
               <dl className="mt-4 space-y-3 text-sm text-slate-700">
                 <div><dt className="font-bold">اسم العميل</dt><dd>{activeOrder.customer.name}</dd></div>
+                {activeOrder.merchantName ? (
+                  <div>
+                    <dt className="font-bold">اسم المحل</dt>
+                    <dd>{activeOrder.merchantName}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt className="font-bold">رقم الهاتف</dt>
                   <dd dir="ltr" className="mt-1 text-right text-xl font-extrabold text-slate-900">
@@ -1016,7 +1026,19 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                       </span>
                     </div>
                     <dl className="mt-4 flex-1 space-y-3 text-sm text-slate-700">
-                      <div className="rounded-xl bg-slate-50 p-3"><dt className="text-xs font-bold text-slate-500">اسم العميل</dt><dd className="mt-1 font-bold text-slate-900">{order.customer.name}</dd></div>
+                      <div className="rounded-xl bg-slate-50 p-3">
+                        <dt className="text-xs font-bold text-slate-500">اسم العميل</dt>
+                        <dd className="mt-1 font-bold text-slate-900">{order.customer.name}</dd>
+                        <dd dir="ltr" className="mt-1 text-right font-extrabold text-slate-900">
+                          {order.customer.phone}
+                        </dd>
+                      </div>
+                      {order.merchantName ? (
+                        <div>
+                          <dt className="font-bold text-slate-500">اسم المحل</dt>
+                          <dd className="mt-1 font-semibold text-slate-900">{order.merchantName}</dd>
+                        </div>
+                      ) : null}
                       <div>
                         <dt className="font-bold text-slate-500">منطقة الاستلام</dt>
                         <dd className="mt-1 font-semibold text-slate-900">{getRegionName(order.pickupAreaName, order.governorateName)}</dd>
@@ -1066,6 +1088,16 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                         </div>
                       ) : null}
                     </dl>
+                    {getCustomerDirectionsUrl(order) ? (
+                      <a
+                        href={getCustomerDirectionsUrl(order) ?? undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-5 flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+                      >
+                        الاتجاهات
+                      </a>
+                    ) : null}
                     <button
                       type="button"
                       onClick={async () => {
@@ -1106,7 +1138,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                         }
                       }}
                       disabled={acceptingOrderId !== null}
-                      className="mt-5 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 font-extrabold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="mt-3 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 font-extrabold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {acceptingOrderId === order.id ? (
                         <>

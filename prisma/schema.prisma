@@ -157,17 +157,19 @@ model CourierAvailabilityEvent {
 }
 
 model Merchant {
-  id           String   @id @default(uuid())
-  name         String
-  phone        String?
-  token        String   @unique
-  pickupAreaId Int
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  latitude     Decimal? @db.Decimal(10, 7)
-  longitude    Decimal? @db.Decimal(10, 7)
-  pickupArea   Area     @relation(fields: [pickupAreaId], references: [id])
-  orders       Order[]
+  id              String   @id @default(uuid())
+  name            String
+  phone           String?
+  token           String   @unique
+  pickupAreaId    Int
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  latitude        Decimal? @db.Decimal(10, 7)
+  longitude       Decimal? @db.Decimal(10, 7)
+  pickupLatitude  Float?
+  pickupLongitude Float?
+  pickupArea      Area     @relation(fields: [pickupAreaId], references: [id])
+  orders          Order[]
 
   @@index([pickupAreaId])
 }

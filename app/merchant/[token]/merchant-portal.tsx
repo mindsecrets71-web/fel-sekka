@@ -18,8 +18,8 @@ import SearchableSelect, {
 type MerchantInfo = {
   id: string;
   name: string;
-  latitude: number | null;
-  longitude: number | null;
+  pickupLatitude: number | null;
+  pickupLongitude: number | null;
   pickupArea: {
     id: number;
     nameAr: string;
@@ -41,8 +41,10 @@ function parseMerchant(value: unknown): MerchantInfo {
     !isRecord(value.merchant) ||
     typeof value.merchant.id !== "string" ||
     typeof value.merchant.name !== "string" ||
-    (value.merchant.latitude !== null && typeof value.merchant.latitude !== "number") ||
-    (value.merchant.longitude !== null && typeof value.merchant.longitude !== "number") ||
+    (value.merchant.pickupLatitude !== null &&
+      typeof value.merchant.pickupLatitude !== "number") ||
+    (value.merchant.pickupLongitude !== null &&
+      typeof value.merchant.pickupLongitude !== "number") ||
     !isRecord(value.merchant.pickupArea) ||
     typeof value.merchant.pickupArea.id !== "number" ||
     typeof value.merchant.pickupArea.nameAr !== "string" ||
@@ -53,8 +55,8 @@ function parseMerchant(value: unknown): MerchantInfo {
   return {
     id: value.merchant.id,
     name: value.merchant.name,
-    latitude: value.merchant.latitude,
-    longitude: value.merchant.longitude,
+    pickupLatitude: value.merchant.pickupLatitude,
+    pickupLongitude: value.merchant.pickupLongitude,
     pickupArea: {
       id: value.merchant.pickupArea.id,
       nameAr: value.merchant.pickupArea.nameAr,
@@ -187,14 +189,15 @@ export default function MerchantPortal({ token }: { token: string }) {
 
   async function saveMerchantLocation(latitude: number, longitude: number) {
     try {
-      const response = await fetch(
-        `/api/merchant/${encodeURIComponent(token)}/location`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ latitude, longitude }),
-        },
-      );
+      const response = await fetch("/api/merchant/location", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          lat: latitude,
+          lng: longitude,
+        }),
+      });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         throw new Error(
@@ -206,19 +209,19 @@ export default function MerchantPortal({ token }: { token: string }) {
       if (
         !isRecord(body) ||
         body.success !== true ||
-        typeof body.latitude !== "number" ||
-        typeof body.longitude !== "number"
+        typeof body.pickupLatitude !== "number" ||
+        typeof body.pickupLongitude !== "number"
       ) {
         throw new Error("استجابة حفظ الموقع غير صالحة.");
       }
-      const savedLatitude = body.latitude;
-      const savedLongitude = body.longitude;
+      const savedLatitude = body.pickupLatitude;
+      const savedLongitude = body.pickupLongitude;
       setMerchant((current) =>
         current
           ? {
               ...current,
-              latitude: savedLatitude,
-              longitude: savedLongitude,
+              pickupLatitude: savedLatitude,
+              pickupLongitude: savedLongitude,
             }
           : current,
       );
@@ -248,7 +251,7 @@ export default function MerchantPortal({ token }: { token: string }) {
       },
       (error) => {
         const messages: Record<number, string> = {
-          1: "لم يتم السماح بالوصول إلى الموقع. تحقق من صلاحيات المتصفح.",
+          1: "يجب تحديد موقع المحل لإكمال الطلب.",
           2: "تعذر تحديد الموقع الحالي. حاول مرة أخرى.",
           3: "انتهت مهلة تحديد الموقع. حاول مرة أخرى.",
         };
@@ -262,7 +265,10 @@ export default function MerchantPortal({ token }: { token: string }) {
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!merchant || dropoffAreaId === null || fareQuote.status !== "available") return;
-    if (merchant.latitude === null || merchant.longitude === null) {
+    if (
+      merchant.pickupLatitude === null ||
+      merchant.pickupLongitude === null
+    ) {
       setSubmitError("يجب تحديد موقع المحل أولاً.");
       return;
     }
@@ -360,7 +366,8 @@ export default function MerchantPortal({ token }: { token: string }) {
     );
   }
 
-  const hasLocation = merchant.latitude !== null && merchant.longitude !== null;
+  const hasLocation =
+    merchant.pickupLatitude !== null && merchant.pickupLongitude !== null;
 
   return (
     <main dir="rtl" className="min-h-screen bg-gray-50 px-4 pb-32 pt-8 text-gray-900 sm:px-6 sm:pt-12">
@@ -444,6 +451,22 @@ export default function MerchantPortal({ token }: { token: string }) {
                           <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
                         ) : (
                           <LocateFixed aria-hidden="true" className="h-5 w-5" />
+                        )}
+                        {hasLocation && (
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                            <p className="text-sm font-bold text-emerald-800">
+                              موقع المحل محدد ✓
+                            </p>
+                            <button
+                              type="button"
+                              onClick={locateMerchant}
+                              disabled={isSavingLocation}
+                              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-300 bg-white px-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              <LocateFixed aria-hidden="true" className="h-4 w-4" />
+                              تحديث الموقع
+                            </button>
+                          </div>
                         )}
                         {isSavingLocation ? "جارٍ تحديد الموقع وحفظه..." : "تحديد موقع المحل"}
                       </button>
