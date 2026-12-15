@@ -6,6 +6,7 @@ import { getCurrentAdmin } from "@/lib/admin-auth";
 const sections = [
   { href: "/admin/analytics", title: "الإحصائيات", description: "متابعة الطلبات والإيرادات ونشاط العملاء والمحلات." },
   { href: "/admin/orders", title: "إدارة الطلبات", description: "عرض الطلبات ومتابعة حالتها وتفاصيل مواقعها." },
+  { href: "/admin/couriers", title: "إدارة المندوبين", description: "إنشاء حسابات المندوبين ومتابعة نشاطهم وإدارة كلمات المرور." },
   { href: "/admin/merchants", title: "إدارة المحلات", description: "إضافة المحلات وإنشاء روابط إرسال الطلبات ومتابعتها." },
   { href: "/admin/fares", title: "أسعار المشاوير", description: "إدارة الأسعار المعتمدة لكل زوج مناطق." },
   { href: "/admin/areas/manage", title: "إدارة المناطق", description: "إضافة المناطق وتعديلها أو تعطيلها وإدارة أسعارها المرجعية." },

@@ -5,7 +5,7 @@ export async function getCurrentAdmin() {
   const session = await auth();
   const email = session?.user?.email?.trim();
 
-  if (!email) return null;
+  if (session?.user?.role !== "admin" || !email) return null;
 
   return findActiveAdminByEmail(email);
 }

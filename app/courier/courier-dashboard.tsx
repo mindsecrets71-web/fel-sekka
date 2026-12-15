@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
+import { LoaderCircle, LogOut, Power, Search, Truck } from "lucide-react";
 import { COURIER_REPORT_DELAY_MS } from "@/lib/order-workflow";
 
 type CourierProfile = {
@@ -488,65 +489,110 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   });
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10" dir="rtl">
-      <section className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 shadow-lg">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-bold text-teal-700">في السكة · لوحة المندوب</p>
-            <h1 className="mt-2 text-3xl font-extrabold text-slate-900">{courier.fullName}</h1>
-            <p className="mt-2 text-sm text-slate-500" dir="ltr">{courier.username}</p>
-            {presenceError ? (
-              <p role="status" className="mt-2 text-sm font-semibold text-amber-700">
-                {presenceError}
-              </p>
+    <main
+      className="min-h-screen bg-gradient-to-br from-slate-50 via-emerald-50/40 to-slate-100 px-4 py-6 sm:px-6 sm:py-10"
+      dir="rtl"
+    >
+      <section className="mx-auto w-full max-w-6xl">
+        <header className="flex flex-col gap-5 rounded-3xl bg-gradient-to-l from-teal-950 via-teal-800 to-emerald-700 p-5 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-7">
+          <div className="flex items-center gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+              <Truck aria-hidden="true" className="h-7 w-7" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-teal-100">في السكة · لوحة المندوب</p>
+              <h1 className="mt-1 truncate text-2xl font-black sm:text-3xl">{courier.fullName}</h1>
+              <p className="mt-1 text-sm text-teal-100" dir="ltr">{courier.username}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className={`inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-extrabold ${
+              isAvailable ? "bg-emerald-300 text-emerald-950" : "bg-white/15 text-white"
+            }`}>
+              <span className={`h-2.5 w-2.5 rounded-full ${isAvailable ? "bg-emerald-700" : "bg-slate-300"}`} />
+              {isAvailable ? "متاح" : "غير متاح"}
+            </span>
+            <button
+              type="button"
+              onClick={() => signOut({ callbackUrl: "/courier/login" })}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/25 px-4 text-sm font-bold text-white transition hover:bg-white/10"
+            >
+              <LogOut aria-hidden="true" className="h-4 w-4" />
+              تسجيل الخروج
+            </button>
+          </div>
+        </header>
+
+        {presenceError ? (
+          <p role="status" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+            {presenceError}
+          </p>
+        ) : null}
+
+        <section className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-teal-700">إعدادات العمل</p>
+                <h2 className="mt-1 text-xl font-extrabold text-slate-900">حالة التوفر</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  {isAvailable
+                    ? "أنت متاح الآن لاستقبال طلبات توصيل جديدة."
+                    : "فعّل التوفر عندما تكون جاهزًا لاستقبال الطلبات."}
+                </p>
+              </div>
+              <span className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${
+                isAvailable ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"
+              }`}>
+                {isAvailable ? "متصل لاستلام الطلبات" : "متوقف عن استقبال الطلبات"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleAvailability}
+              disabled={isUpdating}
+              aria-pressed={isAvailable}
+              className={`mt-5 inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl px-5 text-lg font-extrabold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                isAvailable ? "bg-slate-700 hover:bg-slate-800" : "bg-emerald-700 hover:bg-emerald-800"
+              }`}
+            >
+              {isUpdating ? (
+                <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+              ) : (
+                <Power aria-hidden="true" className="h-5 w-5" />
+              )}
+              {isUpdating ? "جارٍ التحديث..." : isAvailable ? "التحول إلى غير متاح" : "التحول إلى متاح"}
+            </button>
+            {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{error}</p> : null}
+          </div>
+
+          <div className="flex flex-col justify-between rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm sm:p-6">
+            <div>
+              <p className="text-sm font-bold text-emerald-800">إنجاز اليوم</p>
+              <p className="mt-2 text-sm text-slate-600">الطلبات التي تم توصيلها اليوم</p>
+            </div>
+            <div className="mt-4 flex items-end gap-3">
+              <span className="text-5xl font-black leading-none text-emerald-800">
+                {deliveredToday ?? "—"}
+              </span>
+              <span className="pb-1 font-bold text-slate-600">طلب</span>
+            </div>
+            {statsError ? (
+              <p role="status" className="mt-3 text-xs font-semibold text-amber-700">{statsError}</p>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={() => signOut({ callbackUrl: "/courier/login" })}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            تسجيل الخروج
-          </button>
-        </div>
-
-        <div className="mt-8 rounded-2xl bg-slate-50 p-5">
-          <p className="font-bold text-slate-800">حالة التوفر</p>
-          <p className={`mt-2 text-sm font-semibold ${isAvailable ? "text-emerald-700" : "text-slate-500"}`}>
-            {isAvailable ? "متاح لاستلام الطلبات" : "غير متاح حالياً"}
-          </p>
-          <button
-            type="button"
-            onClick={toggleAvailability}
-            disabled={isUpdating}
-            aria-pressed={isAvailable}
-            className={`mt-5 min-h-12 w-full rounded-xl px-5 font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${
-              isAvailable ? "bg-slate-600 hover:bg-slate-700" : "bg-teal-700 hover:bg-teal-800"
-            }`}
-          >
-            {isUpdating ? "جارٍ التحديث..." : isAvailable ? "تغيير إلى غير متاح" : "تغيير إلى متاح"}
-          </button>
-          {deliveredToday !== null ? (
-            <p className="mt-4 text-sm font-bold text-emerald-800">
-              تم توصيل {deliveredToday} طلب اليوم
-            </p>
-          ) : null}
-          {statsError ? (
-            <p role="status" className="mt-2 text-xs text-amber-700">{statsError}</p>
-          ) : null}
-          {error ? <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{error}</p> : null}
-        </div>
+        </section>
 
         {reportMessage ? (
-          <p role="status" className="mt-5 rounded-xl bg-emerald-50 p-4 text-center font-bold text-emerald-800">
+          <p role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center font-bold text-emerald-800">
             {reportMessage}
           </p>
         ) : null}
 
         {activeOrder ? (
           <div className="mt-8">
-            <h2 className="text-xl font-extrabold text-slate-900">طلبك النشط</h2>
-            <article className="mt-4 rounded-2xl border border-teal-200 bg-teal-50 p-5">
+            <h2 className="text-2xl font-black text-slate-900">طلبك النشط</h2>
+            <article className="mt-4 rounded-3xl border border-teal-100 bg-white p-5 shadow-sm sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-extrabold text-slate-900">طلب رقم {activeOrder.orderNumber}</h3>
                 <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-teal-800">
@@ -603,7 +649,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
               ) : null}
               <a
                 href={`tel:${activeOrder.customer.phone.replace(/[^\d+]/g, "")}`}
-                className="mt-5 flex min-h-14 w-full items-center justify-center rounded-xl bg-teal-700 px-5 text-lg font-extrabold text-white transition hover:bg-teal-800"
+                className="mt-5 flex min-h-14 w-full items-center justify-center rounded-xl bg-teal-700 px-5 text-lg font-extrabold text-white shadow-sm transition hover:bg-teal-800"
               >
                 اتصل بالعميل
               </a>
@@ -612,7 +658,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   href={getPickupDirectionsUrl(activeOrder) ?? undefined}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-3 flex min-h-14 w-full items-center justify-center rounded-xl bg-emerald-600 px-5 text-lg font-extrabold text-white transition hover:bg-emerald-700"
+                  className="mt-3 flex min-h-14 w-full items-center justify-center rounded-xl bg-emerald-600 px-5 text-lg font-extrabold text-white shadow-sm transition hover:bg-emerald-700"
                 >
                   فتح موقع العميل / الاتجاهات
                 </a>
@@ -752,52 +798,66 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
             ) : null}
           </div>
         ) : !isAvailable ? (
-          <p className="mt-8 rounded-2xl bg-amber-50 p-5 text-center font-bold text-amber-800">
+          <p className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center font-bold text-amber-900 shadow-sm">
             فعّل التوفر لاستلام الطلبات
           </p>
         ) : (
           <section className="mt-8">
-            <h2 className="text-xl font-extrabold text-slate-900">الطلبات المتاحة</h2>
-            <label htmlFor="open-orders-search" className="mt-4 block text-sm font-semibold text-slate-700">
-              البحث برقم الطلب أو اسم العميل أو المنطقة
-              <input
-                id="open-orders-search"
-                type="search"
-                value={openOrdersSearch}
-                onChange={(event) => setOpenOrdersSearch(event.target.value)}
-                placeholder="اكتب رقم الطلب أو الاسم أو المنطقة"
-                className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
-              />
-            </label>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-sm font-bold text-teal-700">جاهزة للاستلام</p>
+                <h2 className="mt-1 text-2xl font-black text-slate-900">الطلبات المتاحة</h2>
+              </div>
+              <span className="w-fit rounded-full bg-white px-3 py-1.5 text-sm font-bold text-slate-600 shadow-sm ring-1 ring-slate-200">
+                {filteredOpenOrders.length} طلب
+              </span>
+            </div>
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+              <label htmlFor="open-orders-search" className="relative block text-sm font-semibold text-slate-700">
+                <span className="sr-only">البحث برقم الطلب أو اسم العميل أو المنطقة</span>
+                <Search aria-hidden="true" className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+                <input
+                  id="open-orders-search"
+                  type="search"
+                  value={openOrdersSearch}
+                  onChange={(event) => setOpenOrdersSearch(event.target.value)}
+                  placeholder="ابحث برقم الطلب أو اسم العميل أو المنطقة"
+                  className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pe-11 ps-4 text-sm outline-none transition focus:border-teal-600 focus:bg-white focus:ring-4 focus:ring-teal-50"
+                />
+              </label>
+            </div>
             {ordersError ? (
-              <p role="status" className="mt-4 text-sm font-semibold text-amber-700">{ordersError}</p>
+              <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">{ordersError}</p>
             ) : null}
             {isLoadingOrders && openOrders.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">جارٍ تحميل الطلبات...</p>
+              <div className="mt-4 flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
+                <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin text-teal-700" />
+                جارٍ تحميل الطلبات...
+              </div>
             ) : filteredOpenOrders.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">
+              <p className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
                 {openOrders.length > 0
                   ? "لا توجد طلبات تطابق البحث."
                   : "لا توجد طلبات متاحة حاليًا."}
               </p>
             ) : (
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {filteredOpenOrders.map((order) => (
-                  <article key={order.id} className="rounded-2xl border border-slate-200 p-5">
+                  <article key={order.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:shadow-md">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="font-extrabold text-slate-900">طلب رقم {order.orderNumber}</h3>
-                      <span className="text-xs font-semibold text-slate-500">
+                      <h3 className="text-lg font-extrabold text-slate-900">طلب رقم {order.orderNumber}</h3>
+                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">
                         {getTimeSinceCreated(order.createdAt, now)}
                       </span>
                     </div>
-                    <dl className="mt-4 space-y-3 text-sm text-slate-700">
-                      <div><dt className="font-bold">اسم العميل</dt><dd>{order.customer.name}</dd></div>
+                    <dl className="mt-4 flex-1 space-y-3 text-sm text-slate-700">
+                      <div className="rounded-xl bg-slate-50 p-3"><dt className="text-xs font-bold text-slate-500">اسم العميل</dt><dd className="mt-1 font-bold text-slate-900">{order.customer.name}</dd></div>
                       <div>
-                        <dt className="font-bold">منطقة الاستلام</dt>
-                        <dd>{getRegionName(order.pickupAreaName, order.governorateName)}</dd>
+                        <dt className="font-bold text-slate-500">منطقة الاستلام</dt>
+                        <dd className="mt-1 font-semibold text-slate-900">{getRegionName(order.pickupAreaName, order.governorateName)}</dd>
                         {hasPickupCoordinates(order) ? (
                           <dd className="mt-1">
-                            <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-100">
                               📍 العميل حدد موقعه
                             </span>
                           </dd>
@@ -809,16 +869,16 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                         order.governorateName,
                       ) ? (
                         <div>
-                          <dt className="font-bold">تفاصيل عنوان الاستلام</dt>
-                          <dd>{getAddressDetail(order.pickupAddress, order.pickupAreaName, order.governorateName)}</dd>
+                          <dt className="font-bold text-slate-500">تفاصيل عنوان الاستلام</dt>
+                          <dd className="mt-1">{getAddressDetail(order.pickupAddress, order.pickupAreaName, order.governorateName)}</dd>
                         </div>
                       ) : null}
                       <div>
-                        <dt className="font-bold">منطقة التسليم</dt>
-                        <dd>{getRegionName(order.dropoffAreaName, order.dropoffGovernorateName)}</dd>
+                        <dt className="font-bold text-slate-500">منطقة التسليم</dt>
+                        <dd className="mt-1 font-semibold text-slate-900">{getRegionName(order.dropoffAreaName, order.dropoffGovernorateName)}</dd>
                         {hasDropoffCoordinates(order) ? (
                           <dd className="mt-1">
-                            <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-100">
                               📍 العميل حدد موقعه
                             </span>
                           </dd>
@@ -830,14 +890,14 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                         order.dropoffGovernorateName,
                       ) ? (
                         <div>
-                          <dt className="font-bold">تفاصيل عنوان التسليم</dt>
-                          <dd>{getAddressDetail(order.dropoffAddress, order.dropoffAreaName, order.dropoffGovernorateName)}</dd>
+                          <dt className="font-bold text-slate-500">تفاصيل عنوان التسليم</dt>
+                          <dd className="mt-1">{getAddressDetail(order.dropoffAddress, order.dropoffAreaName, order.dropoffGovernorateName)}</dd>
                         </div>
                       ) : null}
                       {order.details?.trim() ? (
                         <div>
-                          <dt className="font-bold">تفاصيل الطلب</dt>
-                          <dd>{order.details.trim()}</dd>
+                          <dt className="font-bold text-slate-500">تفاصيل الطلب</dt>
+                          <dd className="mt-1">{order.details.trim()}</dd>
                         </div>
                       ) : null}
                     </dl>
@@ -881,9 +941,14 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                         }
                       }}
                       disabled={acceptingOrderId !== null}
-                      className="mt-5 min-h-12 w-full rounded-xl bg-teal-700 px-5 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="mt-5 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 font-extrabold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {acceptingOrderId === order.id ? "جارٍ قبول الطلب..." : "قبول الطلب"}
+                      {acceptingOrderId === order.id ? (
+                        <>
+                          <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+                          جارٍ قبول الطلب...
+                        </>
+                      ) : "قبول الطلب"}
                     </button>
                   </article>
                 ))}
