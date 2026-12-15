@@ -14,17 +14,20 @@ type CourierOrder = {
   id: string;
   orderNumber: string;
   createdAt: string;
-  customer: { name: string; phone: string };
+  customer: { name: string };
   pickupLatitude: number | null;
   pickupLongitude: number | null;
   pickupAreaName: string | null;
   governorateName: string;
+  dropoffAreaName: string | null;
+  dropoffGovernorateName: string;
   pickupAddress: string;
   dropoffAddress: string;
   details: string | null;
 };
 
-type ActiveCourierOrder = CourierOrder & {
+type ActiveCourierOrder = Omit<CourierOrder, "customer"> & {
+  customer: { name: string; phone: string };
   assignedAt: string | null;
   status: { code: string; nameAr: string };
 };
@@ -56,11 +59,12 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     typeof value.createdAt !== "string" ||
     !Number.isFinite(Date.parse(value.createdAt)) ||
     typeof value.customer.name !== "string" ||
-    typeof value.customer.phone !== "string" ||
     !(typeof value.pickupLatitude === "number" || value.pickupLatitude === null) ||
     !(typeof value.pickupLongitude === "number" || value.pickupLongitude === null) ||
     !(typeof value.pickupAreaName === "string" || value.pickupAreaName === null) ||
     typeof value.governorateName !== "string" ||
+    !(typeof value.dropoffAreaName === "string" || value.dropoffAreaName === null) ||
+    typeof value.dropoffGovernorateName !== "string" ||
     typeof value.pickupAddress !== "string" ||
     typeof value.dropoffAddress !== "string" ||
     !(typeof value.details === "string" || value.details === null)
@@ -72,11 +76,13 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     id: value.id,
     orderNumber: value.orderNumber,
     createdAt: value.createdAt,
-    customer: { name: value.customer.name, phone: value.customer.phone },
+    customer: { name: value.customer.name },
     pickupLatitude: value.pickupLatitude,
     pickupLongitude: value.pickupLongitude,
     pickupAreaName: value.pickupAreaName,
     governorateName: value.governorateName,
+    dropoffAreaName: value.dropoffAreaName,
+    dropoffGovernorateName: value.dropoffGovernorateName,
     pickupAddress: value.pickupAddress,
     dropoffAddress: value.dropoffAddress,
     details: value.details,
@@ -88,6 +94,8 @@ function parseActiveCourierOrder(value: unknown): ActiveCourierOrder | null {
   if (
     !order ||
     !isRecord(value) ||
+    !isRecord(value.customer) ||
+    typeof value.customer.phone !== "string" ||
     !(typeof value.assignedAt === "string" || value.assignedAt === null) ||
     !isRecord(value.status) ||
     typeof value.status.code !== "string" ||
@@ -98,13 +106,19 @@ function parseActiveCourierOrder(value: unknown): ActiveCourierOrder | null {
 
   return {
     ...order,
+    customer: { ...order.customer, phone: value.customer.phone },
     assignedAt: value.assignedAt,
     status: { code: value.status.code, nameAr: value.status.nameAr },
   };
 }
 
-function getPickupDirectionsUrl(order: CourierOrder) {
-  const hasCoordinates =
+function hasPickupCoordinates(
+  order: CourierOrder,
+): order is CourierOrder & {
+  pickupLatitude: number;
+  pickupLongitude: number;
+} {
+  return (
     order.pickupLatitude !== null &&
     order.pickupLongitude !== null &&
     Number.isFinite(order.pickupLatitude) &&
@@ -112,7 +126,12 @@ function getPickupDirectionsUrl(order: CourierOrder) {
     order.pickupLatitude >= -90 &&
     order.pickupLatitude <= 90 &&
     order.pickupLongitude >= -180 &&
-    order.pickupLongitude <= 180;
+    order.pickupLongitude <= 180
+  );
+}
+
+function getPickupDirectionsUrl(order: CourierOrder) {
+  const hasCoordinates = hasPickupCoordinates(order);
   const destination = hasCoordinates
     ? `${order.pickupLatitude},${order.pickupLongitude}`
     : [order.pickupAreaName, order.governorateName].filter(Boolean).join("، ");
@@ -499,6 +518,11 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   {activeOrder.status.nameAr}
                 </span>
               </div>
+              {hasPickupCoordinates(activeOrder) ? (
+                <p className="mt-3 inline-flex rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-extrabold text-emerald-800">
+                  العميل محدد موقعه 📍
+                </p>
+              ) : null}
               <dl className="mt-4 space-y-3 text-sm text-slate-700">
                 <div><dt className="font-bold">اسم العميل</dt><dd>{activeOrder.customer.name}</dd></div>
                 <div>
@@ -508,24 +532,22 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   </dd>
                 </div>
                 <div><dt className="font-bold">مكان الاستلام</dt><dd>{activeOrder.pickupAddress}</dd></div>
+                <div>
+                  <dt className="font-bold">منطقة الاستلام</dt>
+                  <dd>{[activeOrder.pickupAreaName, activeOrder.governorateName].filter(Boolean).join("، ") || "غير محددة"}</dd>
+                </div>
                 <div><dt className="font-bold">مكان التسليم</dt><dd>{activeOrder.dropoffAddress}</dd></div>
+                <div>
+                  <dt className="font-bold">منطقة التسليم</dt>
+                  <dd>{[activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName].filter(Boolean).join("، ") || "غير محددة"}</dd>
+                </div>
                 <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
               </dl>
-              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {getPickupDirectionsUrl(activeOrder) ? (
-                  <a
-                    href={getPickupDirectionsUrl(activeOrder) ?? undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex min-h-12 items-center justify-center rounded-xl border border-teal-700 bg-white px-4 text-sm font-extrabold text-teal-800 transition hover:bg-teal-50"
-                  >
-                    فتح موقع العميل / الاتجاهات
-                  </a>
-                ) : null}
+              <div className="mt-4">
                 <button
                   type="button"
                   onClick={() => void copyPickupAddress(activeOrder)}
-                  className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
                 >
                   نسخ العنوان
                 </button>
@@ -541,6 +563,16 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
               >
                 اتصل بالعميل
               </a>
+              {getPickupDirectionsUrl(activeOrder) ? (
+                <a
+                  href={getPickupDirectionsUrl(activeOrder) ?? undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 flex min-h-14 w-full items-center justify-center rounded-xl bg-emerald-600 px-5 text-lg font-extrabold text-white transition hover:bg-emerald-700"
+                >
+                  📍 موقع العميل (الاتجاهات)
+                </a>
+              ) : null}
               <div className="mt-3 grid grid-cols-2 gap-3">
                 {canReportDelivery ? (
                   <>
@@ -716,8 +748,25 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     </div>
                     <dl className="mt-4 space-y-3 text-sm text-slate-700">
                       <div><dt className="font-bold">اسم العميل</dt><dd>{order.customer.name}</dd></div>
-                      <div><dt className="font-bold">رقم الهاتف</dt><dd dir="ltr" className="text-right">{order.customer.phone}</dd></div>
-                      <div><dt className="font-bold">مكان الاستلام</dt><dd>{order.pickupAddress}</dd></div>
+                      {hasPickupCoordinates(order) ? (
+                        <div>
+                          <dt className="sr-only">موقع العميل</dt>
+                          <dd>
+                            <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-extrabold text-emerald-800">
+                              📍 العميل حدد موقعه
+                            </span>
+                          </dd>
+                        </div>
+                      ) : null}
+                      <div>
+                        <dt className="font-bold">منطقة الاستلام</dt>
+                        <dd>{[order.pickupAreaName, order.governorateName].filter(Boolean).join("، ") || "غير محددة"}</dd>
+                      </div>
+                      <div><dt className="font-bold">عنوان الاستلام</dt><dd>{order.pickupAddress}</dd></div>
+                      <div>
+                        <dt className="font-bold">منطقة التسليم</dt>
+                        <dd>{[order.dropoffAreaName, order.dropoffGovernorateName].filter(Boolean).join("، ") || order.dropoffAddress}</dd>
+                      </div>
                       <div><dt className="font-bold">مكان التسليم</dt><dd>{order.dropoffAddress}</dd></div>
                       <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{order.details || "لا توجد تفاصيل إضافية."}</dd></div>
                     </dl>
@@ -767,18 +816,10 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                           ) {
                             throw new Error("استجابة وقت قبول الطلب غير صالحة.");
                           }
-                          setActiveOrder({
-                            ...order,
-                            assignedAt: data.assignedAt,
-                            status: {
-                              code: "assigned",
-                              nameAr: "تم إسناد مندوب الشحن",
-                            },
-                          });
                           setOpenOrders((currentOrders) =>
                             currentOrders.filter((currentOrder) => currentOrder.id !== order.id),
                           );
-                          void refreshOrders();
+                          await refreshOrders();
                         } catch (acceptError) {
                           const message =
                             acceptError instanceof Error

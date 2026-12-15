@@ -57,6 +57,8 @@ export async function getCourierActiveOrder(courierId: string) {
           (order.pickupLng === null ? null : Number(order.pickupLng)),
         pickupAreaName: order.pickupAreaName,
         governorateName: order.pickupGovernorateName,
+        dropoffAreaName: order.dropoffAreaName,
+        dropoffGovernorateName: order.dropoffGovernorateName,
         pickupAddress: [
           order.pickupAddress,
           order.pickupAreaName,
