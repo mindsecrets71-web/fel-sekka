@@ -6,7 +6,10 @@ import { getApprovedAreaFare } from "@/lib/approved-area-fares";
 import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { prisma } from "@/lib/db";
 import { isValidCustomerPhone } from "@/lib/order-validation";
-import { recordOrderNotification } from "@/lib/order-notifications";
+import {
+  recordOrderNotification,
+  sendNewCourierOrderPush,
+} from "@/lib/order-notifications";
 
 const merchantOrderSchema = z
   .object({
@@ -304,6 +307,14 @@ export async function POST(request: Request) {
         }
 
         const notification = await recordOrderNotification(result.id, "received");
+        try {
+          await sendNewCourierOrderPush(result.id);
+        } catch (error) {
+          console.error("Merchant order was saved but courier push dispatch failed.", {
+            orderId: result.id,
+            error,
+          });
+        }
         return NextResponse.json(
           {
             orderNumber: result.orderNumber,
