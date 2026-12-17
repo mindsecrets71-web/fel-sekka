@@ -7,6 +7,7 @@ import {
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
   getCustomerOrderStatusLabel,
+  isActiveCustomerOrderStatus,
   isFinalCustomerOrderStatus,
   ORDER_STATUS_STEPS,
 } from "../lib/order-workflow.ts";
@@ -18,6 +19,21 @@ test("recognizes terminal statuses and the database final-status flag", () => {
   assert.equal(isFinalCustomerOrderStatus("rejected"), true);
   assert.equal(isFinalCustomerOrderStatus("received"), false);
   assert.equal(isFinalCustomerOrderStatus("custom_final", true), true);
+});
+
+test("recognizes only the requested active customer statuses", () => {
+  for (const statusCode of [
+    "waiting_assignment",
+    "assigned",
+    "awaiting_customer",
+    "disputed",
+    "escalated",
+  ]) {
+    assert.equal(isActiveCustomerOrderStatus(statusCode), true);
+  }
+  for (const statusCode of ["received", "delivered", "cancelled", "failed"]) {
+    assert.equal(isActiveCustomerOrderStatus(statusCode), false);
+  }
 });
 
 test("allows cancellation only while waiting for courier assignment", () => {

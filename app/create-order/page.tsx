@@ -17,7 +17,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import SearchableSelect, {
   type SearchableSelectOption,
 } from "@/components/SearchableSelect";
-import { isFinalCustomerOrderStatus } from "@/lib/order-workflow";
+import {
+  getCustomerOrderStatusLabel,
+  isActiveCustomerOrderStatus,
+} from "@/lib/order-workflow";
 
 type Area = {
   id: number;
@@ -34,6 +37,11 @@ type LocationMessage = {
 type GpsSuggestion = {
   kind: LocationKind;
   query: string;
+};
+type ActiveOrderSummary = {
+  id: string;
+  orderNumber: string;
+  status: { code: string; nameAr: string; isFinal?: boolean };
 };
 type FareQuote =
   | { pairKey: string; status: "loading" }
@@ -84,11 +92,14 @@ function normalizeAreaName(value: string) {
 
 function isCustomerOrderListEntry(
   value: unknown,
-): value is { status: { code: string; isFinal?: boolean } } {
+): value is ActiveOrderSummary {
   return (
     isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.orderNumber === "string" &&
     isRecord(value.status) &&
     typeof value.status.code === "string" &&
+    typeof value.status.nameAr === "string" &&
     (value.status.isFinal === undefined || typeof value.status.isFinal === "boolean")
   );
 }
@@ -128,6 +139,8 @@ export default function CreateOrderPage() {
   const [areasError, setAreasError] = useState("");
   const [isCheckingActiveOrder, setIsCheckingActiveOrder] = useState(true);
   const [hasActiveOrder, setHasActiveOrder] = useState(false);
+  const [activeOrderSummary, setActiveOrderSummary] =
+    useState<ActiveOrderSummary | null>(null);
   const [activeOrderError, setActiveOrderError] = useState("");
   const [activeOrderCheckAttempt, setActiveOrderCheckAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -335,15 +348,14 @@ export default function CreateOrderPage() {
           throw new Error("تعذر قراءة قائمة الطلبات.");
         }
 
-        const hasActive = data.orders.some(
-          (order) =>
-            !isFinalCustomerOrderStatus(
-              order.status.code,
-              order.status.isFinal === true,
-            ),
-        );
+        const activeOrder =
+          data.orders.find((order) =>
+            isActiveCustomerOrderStatus(order.status.code),
+          ) ?? null;
+        const hasActive = activeOrder !== null;
         if (!controller.signal.aborted) {
           setHasActiveOrder(hasActive);
+          setActiveOrderSummary(activeOrder);
           setActiveOrderError("");
         }
       } catch (error) {
@@ -1135,7 +1147,19 @@ export default function CreateOrderPage() {
           </span>
           <h1 className="mt-4 text-xl font-black text-gray-900">لديك طلب قيد التنفيذ</h1>
           <p className="mt-2 text-sm leading-6 text-gray-600">
-            يرجى الانتظار حتى يكتمل أو يتم إلغاؤه قبل إنشاء طلب جديد.
+            لديك طلب بحالة{" "}
+            {activeOrderSummary
+              ? getCustomerOrderStatusLabel(activeOrderSummary.status.code) ??
+                activeOrderSummary.status.nameAr
+              : "قيد التنفيذ"}
+            {activeOrderSummary?.orderNumber ? (
+              <>
+                {" "}— رقم الطلب{" "}
+                <span dir="ltr" className="font-extrabold text-gray-900">
+                  {activeOrderSummary.orderNumber.replace(/^ORD-/i, "")}
+                </span>
+              </>
+            ) : null}
           </p>
           <button
             type="button"

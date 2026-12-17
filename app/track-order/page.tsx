@@ -21,7 +21,7 @@ import {
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
   getCustomerOrderStatusLabel,
-  isFinalCustomerOrderStatus,
+  isActiveCustomerOrderStatus,
 } from "@/lib/order-workflow";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -179,6 +179,10 @@ function getCustomerStatusMessage(statusCode: string) {
       return "بدأ المندوب استلام طلبك.";
     case "awaiting_customer":
       return "لم يتم التوصيل - في انتظار ردك";
+    case "disputed":
+      return "الطلب قيد مراجعة الاعتراض.";
+    case "escalated":
+      return "تم تصعيد الطلب للمراجعة.";
     case "failed":
       return "لم يتم التوصيل";
     case "received":
@@ -388,10 +392,10 @@ function TrackOrderContent() {
 
   const requestedOrderNumber = searchParams.get("orderNumber") ?? "";
   const historyOrders = orders.filter((order) =>
-    isFinalCustomerOrderStatus(order.status.code, order.status.isFinal),
+    !isActiveCustomerOrderStatus(order.status.code),
   );
   const activeOrders = orders.filter(
-    (order) => !isFinalCustomerOrderStatus(order.status.code, order.status.isFinal),
+    (order) => isActiveCustomerOrderStatus(order.status.code),
   );
   const requestedActiveOrder = activeOrders.find(
     (order) => order.orderNumber === requestedOrderNumber,

@@ -18,6 +18,18 @@ export const FINAL_CUSTOMER_ORDER_STATUS_CODES = [
   "rejected",
 ] as const;
 
+export const ACTIVE_CUSTOMER_ORDER_STATUS_CODES = [
+  "waiting_assignment",
+  "assigned",
+  "awaiting_customer",
+  "disputed",
+  "escalated",
+] as const;
+
+const activeCustomerOrderStatusCodes = new Set<string>(
+  ACTIVE_CUSTOMER_ORDER_STATUS_CODES,
+);
+
 const finalCustomerOrderStatusCodes = new Set<string>(
   FINAL_CUSTOMER_ORDER_STATUS_CODES,
 );
@@ -27,6 +39,10 @@ export function isFinalCustomerOrderStatus(
   isFinal = false,
 ) {
   return isFinal || finalCustomerOrderStatusCodes.has(statusCode);
+}
+
+export function isActiveCustomerOrderStatus(statusCode: string) {
+  return activeCustomerOrderStatusCodes.has(statusCode);
 }
 
 const legacyStageIndexes: Record<string, number> = {

@@ -11,7 +11,9 @@ import {
   recordOrderNotification,
   sendNewCourierOrderPush,
 } from "@/lib/order-notifications";
-import { FINAL_CUSTOMER_ORDER_STATUS_CODES } from "@/lib/order-workflow";
+import {
+  ACTIVE_CUSTOMER_ORDER_STATUS_CODES,
+} from "@/lib/order-workflow";
 import { isPromoActive } from "@/lib/promo";
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -93,8 +95,7 @@ function activeOrderWhere(customerId: string): Prisma.OrderWhereInput {
     customerId,
     status: {
       is: {
-        isFinal: false,
-        code: { notIn: [...FINAL_CUSTOMER_ORDER_STATUS_CODES] },
+        code: { in: [...ACTIVE_CUSTOMER_ORDER_STATUS_CODES] },
       },
     },
   };
