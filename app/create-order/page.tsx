@@ -1160,18 +1160,9 @@ export default function CreateOrderPage() {
           onSubmit={handleSubmit}
           className="space-y-4"
         >
-          {promoActive && currentFareQuote?.status === "available" && (
-            <div className="rounded-2xl border border-orange-200 bg-gradient-to-l from-orange-50 to-amber-50 p-4 text-orange-900">
-              <p className="text-sm font-black">🎉 خصم 50% مطبق!</p>
-              <p className="mt-1 text-sm">
-                السعر بعد الخصم:{" "}
-                <strong dir="ltr">
-                  {(Number(currentFareQuote.priceEgp) * 0.5).toFixed(2)} جنيه
-                </strong>
-              </p>
-              <p className="mt-1 text-xs text-orange-700">
-                قبل الخصم: {Number(currentFareQuote.priceEgp).toFixed(2)} جنيه
-              </p>
+          {promoActive && (
+            <div className="rounded-2xl border border-orange-200 bg-gradient-to-l from-orange-50 to-amber-50 p-4 text-center text-sm font-black text-orange-900">
+              🎉 خصم 50% على أي طلب — العرض لمدة أسبوع فقط!
             </div>
           )}
           {areasError && (

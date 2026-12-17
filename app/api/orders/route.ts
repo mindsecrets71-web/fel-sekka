@@ -141,9 +141,6 @@ export async function GET() {
         dropoffAreaName: true,
         dropoffAddress: true,
         dropoffSource: true,
-        farePriceEgp: true,
-        discountAmount: true,
-        promoApplied: true,
         status: { select: { code: true, nameAr: true, isFinal: true } },
         history: {
           select: {
@@ -531,7 +528,6 @@ export async function POST(request: Request) {
           {
             orderNumber: creation.createdOrder.orderNumber,
             statusCode: "waiting_assignment",
-            farePriceEgp: creation.farePriceEgp,
             notificationStatus: notification.status,
             notificationWarning: notification.warning,
           },

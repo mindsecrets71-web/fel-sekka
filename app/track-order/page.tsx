@@ -41,9 +41,6 @@ type TrackedOrder = {
   id: string;
   orderNumber: string;
   createdAt: string;
-  farePriceEgp: string | number | null;
-  discountAmount: number | null;
-  promoApplied: boolean;
   details: string | null;
   pickupGovernorateName: string;
   pickupAreaName: string | null;
@@ -99,11 +96,6 @@ function isTrackedOrder(value: unknown): value is TrackedOrder {
     typeof value.id === "string" &&
     typeof value.orderNumber === "string" &&
     typeof value.createdAt === "string" &&
-    (value.farePriceEgp === null ||
-      typeof value.farePriceEgp === "string" ||
-      typeof value.farePriceEgp === "number") &&
-    (value.discountAmount === null || typeof value.discountAmount === "number") &&
-    typeof value.promoApplied === "boolean" &&
     nullableString(value.details) &&
     typeof value.pickupGovernorateName === "string" &&
     nullableString(value.pickupAreaName) &&
@@ -165,14 +157,6 @@ function formatDate(value: string) {
 
 function formatCustomerOrderNumber(orderNumber: string) {
   return orderNumber.replace(/^ORD-/i, "");
-}
-
-function formatPromoAmount(order: TrackedOrder) {
-  const discount =
-    typeof order.discountAmount === "number"
-      ? order.discountAmount
-      : Number(order.discountAmount ?? 0);
-  return Number.isFinite(discount) ? discount.toFixed(2) : "0.00";
 }
 
 function getStatusBadgeClass(statusCode: string) {
@@ -320,6 +304,7 @@ function TrackOrderContent() {
   const { status } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [promoActive, setPromoActive] = useState(false);
   const [orders, setOrders] = useState<TrackedOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -338,6 +323,22 @@ function TrackOrderContent() {
     message: string;
   } | null>(null);
   const loadingRef = useRef(false);
+
+  useEffect(() => {
+    fetch("/api/promo", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((value: unknown) => {
+        if (
+          typeof value === "object" &&
+          value !== null &&
+          "active" in value &&
+          typeof value.active === "boolean"
+        ) {
+          setPromoActive(value.active);
+        }
+      })
+      .catch(() => setPromoActive(false));
+  }, []);
 
   const fetchOrders = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch("/api/orders", { cache: "no-store", signal });
@@ -575,6 +576,12 @@ function TrackOrderContent() {
           )}
         </motion.header>
 
+        {promoActive && (
+          <div className="mb-5 rounded-2xl border border-orange-200 bg-gradient-to-l from-orange-50 to-amber-50 p-4 text-center text-sm font-black text-orange-900">
+            🎉 خصم 50% على أي طلب — العرض لمدة أسبوع فقط!
+          </div>
+        )}
+
         <AnimatePresence initial={false}>
           {showCreatedMessage && activeOrder && (
             <motion.div
@@ -684,15 +691,6 @@ function TrackOrderContent() {
                     >
                       {activeStatusMessage}
                     </p>
-                  )}
-
-                  {activeOrder.promoApplied && (
-                    <div className="rounded-xl border border-orange-100 bg-orange-50 px-4 py-3 text-orange-900">
-                      <p className="text-sm font-black">🎉 خصم 50% مطبق ✅</p>
-                      <p className="mt-1 text-xs font-bold">
-                        المبلغ المخصوم: {formatPromoAmount(activeOrder)} جنيه
-                      </p>
-                    </div>
                   )}
 
                   {activeOrder.status.code === "awaiting_customer" &&
@@ -855,14 +853,6 @@ function TrackOrderContent() {
                                 />
                               )}
                               <OrderRoute order={order} compact />
-                              {order.promoApplied && (
-                                <div className="rounded-xl border border-orange-100 bg-orange-50 p-3 text-orange-900">
-                                  <p className="text-sm font-black">🎉 خصم 50% مطبق ✅</p>
-                                  <p className="mt-1 text-xs font-bold">
-                                    المبلغ المخصوم: {formatPromoAmount(order)} جنيه
-                                  </p>
-                                </div>
-                              )}
                               {getDeliveryReasonText(order.deliveryReport) && (
                                 <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
                                   سبب عدم التوصيل: {getDeliveryReasonText(order.deliveryReport)}
