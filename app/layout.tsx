@@ -3,6 +3,7 @@ import { Cairo } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "next-auth/react";
 import BackButton from "@/app/back-button";
+import MetaPixel from "@/components/MetaPixel";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 
 const cairo = Cairo({ subsets: ["arabic", "latin"] });
@@ -38,10 +39,21 @@ export default function RootLayout({
     <html lang="ar" dir="rtl">
       <body className={`${cairo.className} bg-gray-50 text-gray-800 antialiased`}>
         <SessionProvider>
+          <MetaPixel />
           <ServiceWorkerRegister />
           <BackButton />
           {children}
         </SessionProvider>
+        <noscript>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            alt=""
+            height="1"
+            width="1"
+            style={{ display: "none" }}
+            src="https://www.facebook.com/tr?id=2193710694618461&ev=PageView&noscript=1"
+          />
+        </noscript>
       </body>
     </html>
   );
