@@ -10,6 +10,7 @@ import {
   recordOrderNotification,
   sendNewCourierOrderPush,
 } from "@/lib/order-notifications";
+import { isPromoActive } from "@/lib/promo";
 
 const merchantOrderSchema = z
   .object({
@@ -195,6 +196,10 @@ export async function POST(request: Request) {
             if (fare === null) return { kind: "fare-unavailable" as const };
 
             const farePriceEgp = fare.toFixed(2);
+            const promoApplied = isPromoActive();
+            const discountAmount = promoApplied
+              ? Number((Number(farePriceEgp) * 0.5).toFixed(2))
+              : 0;
             if (farePriceEgp !== parsed.data.expectedFarePriceEgp) {
               return { kind: "fare-changed" as const, farePriceEgp };
             }
@@ -242,6 +247,8 @@ export async function POST(request: Request) {
                 details: input.dropoffAddress,
                 dropoffSource: "manual",
                 farePriceEgp: new Prisma.Decimal(farePriceEgp),
+                discountAmount,
+                promoApplied,
                 idempotencyKey: parsed.data.idempotencyKey,
               },
               select: { id: true, orderNumber: true },

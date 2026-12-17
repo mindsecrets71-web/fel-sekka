@@ -189,6 +189,8 @@ model Order {
   assignedAt             DateTime?
   createdAt              DateTime                 @default(now())
   customerId             String
+  discountAmount         Float?                   @default(0)
+  promoApplied           Boolean                  @default(false)
   courierReportedAt      DateTime?
   details                String?
   disputeWindowEndsAt    DateTime?

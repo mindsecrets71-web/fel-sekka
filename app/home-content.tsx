@@ -93,7 +93,7 @@ function getErrorMessage(value: unknown, fallback: string) {
     : fallback;
 }
 
-export default function HomeContent() {
+export default function HomeContent({ promoActive }: { promoActive: boolean }) {
   const { data: session, status } = useSession();
   const [activeOrder, setActiveOrder] = useState<HomeOrder | null>(null);
   const [isLoadingOrder, setIsLoadingOrder] = useState(true);
@@ -226,6 +226,15 @@ export default function HomeContent() {
       </header>
 
       <div className="mx-auto w-full max-w-6xl space-y-7 px-4 py-5 sm:px-6 sm:py-8">
+        {promoActive && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="rounded-2xl border border-orange-200 bg-gradient-to-l from-orange-50 to-amber-50 px-5 py-4 text-center text-sm font-black text-orange-900 shadow-sm sm:text-base"
+          >
+            🎉 خصم 50% على أي طلب — العرض لمدة أسبوع فقط!
+          </motion.div>
+        )}
         <motion.section
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}

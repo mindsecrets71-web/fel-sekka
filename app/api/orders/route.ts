@@ -12,6 +12,7 @@ import {
   sendNewCourierOrderPush,
 } from "@/lib/order-notifications";
 import { FINAL_CUSTOMER_ORDER_STATUS_CODES } from "@/lib/order-workflow";
+import { isPromoActive } from "@/lib/promo";
 
 function isUniqueConstraintError(error: unknown): boolean {
   return (
@@ -140,6 +141,9 @@ export async function GET() {
         dropoffAreaName: true,
         dropoffAddress: true,
         dropoffSource: true,
+        farePriceEgp: true,
+        discountAmount: true,
+        promoApplied: true,
         status: { select: { code: true, nameAr: true, isFinal: true } },
         history: {
           select: {
@@ -398,6 +402,10 @@ export async function POST(request: Request) {
               return { kind: "fare-unavailable" as const };
             }
             const farePriceEgp = fare.toFixed(2);
+            const promoApplied = isPromoActive();
+            const discountAmount = promoApplied
+              ? Number((Number(farePriceEgp) * 0.5).toFixed(2))
+              : 0;
             if (
               parsed.data.expectedFarePriceEgp &&
               parsed.data.expectedFarePriceEgp !== farePriceEgp
@@ -435,6 +443,8 @@ export async function POST(request: Request) {
                 dropoffLng: orderInput.dropoffLng,
                 dropoffSource: orderInput.dropoffLat === null ? "manual" : "gps",
                 farePriceEgp: new Prisma.Decimal(farePriceEgp),
+                discountAmount,
+                promoApplied,
                 idempotencyKey,
               },
             });

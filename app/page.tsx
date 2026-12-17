@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { findAdminByEmail } from "@/lib/admin-access";
 import HomeContent from "@/app/home-content";
+import { isPromoActive } from "@/lib/promo";
 
 export default function Home() {
   return (
@@ -36,7 +37,7 @@ async function AuthenticatedHome() {
     if (!admin.isActive) {
       redirect("/login");
     }
-    return <HomeContent />;
+    return <HomeContent promoActive={isPromoActive()} />;
   }
 
   const customer = await prisma.customer.findUnique({
@@ -56,5 +57,5 @@ async function AuthenticatedHome() {
     redirect("/complete-profile");
   }
 
-  return <HomeContent />;
+  return <HomeContent promoActive={isPromoActive()} />;
 }

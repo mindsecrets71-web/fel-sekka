@@ -151,6 +151,7 @@ export default function CreateOrderPage() {
     dropoff: "",
   });
   const [fareQuote, setFareQuote] = useState<FareQuote | null>(null);
+  const [promoActive, setPromoActive] = useState(false);
   const [formError, setFormError] = useState("");
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [pickupTouched, setPickupTouched] = useState(false);
@@ -232,6 +233,22 @@ export default function CreateOrderPage() {
       router.replace(session?.user?.role === "admin" ? "/admin/orders" : "/login");
     }
   }, [router, session?.user?.role, status]);
+
+  useEffect(() => {
+    fetch("/api/promo", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((value: unknown) => {
+        if (
+          typeof value === "object" &&
+          value !== null &&
+          "active" in value &&
+          typeof value.active === "boolean"
+        ) {
+          setPromoActive(value.active);
+        }
+      })
+      .catch(() => setPromoActive(false));
+  }, []);
 
   useEffect(() => {
     if (status !== "authenticated" || session?.user?.role !== "customer") return;
@@ -1143,6 +1160,20 @@ export default function CreateOrderPage() {
           onSubmit={handleSubmit}
           className="space-y-4"
         >
+          {promoActive && currentFareQuote?.status === "available" && (
+            <div className="rounded-2xl border border-orange-200 bg-gradient-to-l from-orange-50 to-amber-50 p-4 text-orange-900">
+              <p className="text-sm font-black">🎉 خصم 50% مطبق!</p>
+              <p className="mt-1 text-sm">
+                السعر بعد الخصم:{" "}
+                <strong dir="ltr">
+                  {(Number(currentFareQuote.priceEgp) * 0.5).toFixed(2)} جنيه
+                </strong>
+              </p>
+              <p className="mt-1 text-xs text-orange-700">
+                قبل الخصم: {Number(currentFareQuote.priceEgp).toFixed(2)} جنيه
+              </p>
+            </div>
+          )}
           {areasError && (
             <p
               role="alert"

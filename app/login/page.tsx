@@ -4,8 +4,26 @@ import Image from "next/image";
 import { motion } from "framer-motion";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
 export default function LoginPage() {
+  const [promoActive, setPromoActive] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/promo", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((value: unknown) => {
+        if (
+          typeof value === "object" &&
+          value !== null &&
+          "active" in value &&
+          typeof value.active === "boolean"
+        ) {
+          setPromoActive(value.active);
+        }
+      })
+      .catch(() => setPromoActive(false));
+  }, []);
   return (
     <main
       className="relative flex min-h-[calc(100dvh-57px)] items-center justify-center overflow-hidden bg-gradient-to-br from-teal-700 via-teal-600 to-emerald-500 px-4 py-8 sm:px-6 sm:py-12"
@@ -32,6 +50,11 @@ export default function LoginPage() {
         aria-labelledby="login-heading"
       >
         <div className="rounded-3xl border border-white/50 bg-white/90 p-7 text-center shadow-[0_24px_70px_rgba(9,65,58,0.28)] backdrop-blur-xl sm:p-10">
+          {promoActive && (
+            <div className="mb-6 rounded-2xl border border-orange-200 bg-gradient-to-l from-orange-50 to-amber-50 px-4 py-3 text-sm font-black text-orange-800 shadow-sm">
+              🎉 خصم 50% على أي طلب — العرض لمدة أسبوع فقط!
+            </div>
+          )}
           <div className="mx-auto mb-7 flex h-32 w-32 items-center justify-center rounded-full border border-white bg-white p-2 shadow-xl shadow-teal-950/10 ring-1 ring-teal-900/5">
             <div className="relative h-full w-full overflow-hidden rounded-full">
               <Image
