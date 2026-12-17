@@ -8,45 +8,58 @@ export async function GET(req: Request) {
   const pickupAreaId = searchParams.get("pickupAreaId");
   const dropoffAreaId = searchParams.get("dropoffAreaId");
 
-  if (!pickupAreaId || !dropoffAreaId) {
-    return NextResponse.json({ available: false, message: "اختر المنطقتين أولاً." });
-  }
-
-  const parsedPickupAreaId = Number(pickupAreaId);
-  const parsedDropoffAreaId = Number(dropoffAreaId);
+  const parsedPickupAreaId = pickupAreaId ? Number(pickupAreaId) : null;
+  const parsedDropoffAreaId = dropoffAreaId ? Number(dropoffAreaId) : null;
   if (
-    !Number.isSafeInteger(parsedPickupAreaId) ||
-    parsedPickupAreaId < 1 ||
-    !Number.isSafeInteger(parsedDropoffAreaId) ||
-    parsedDropoffAreaId < 1
+    (parsedPickupAreaId !== null &&
+      (!Number.isSafeInteger(parsedPickupAreaId) || parsedPickupAreaId < 1)) ||
+    (parsedDropoffAreaId !== null &&
+      (!Number.isSafeInteger(parsedDropoffAreaId) || parsedDropoffAreaId < 1))
   ) {
     return NextResponse.json({ error: "رقم إحدى المنطقتين غير صالح." }, { status: 400 });
   }
+  if (parsedPickupAreaId === null && parsedDropoffAreaId === null) {
+    return NextResponse.json({ available: false, message: "اختر موقع الاستلام والتسليم أولاً." });
+  }
 
   try {
-    const pickupArea = await prisma.area.findUnique({
-      where: { id: parsedPickupAreaId },
+    const areaIds = [parsedPickupAreaId, parsedDropoffAreaId].filter(
+      (areaId): areaId is number => areaId !== null,
+    );
+    const areas = await prisma.area.findMany({
+      where: { id: { in: areaIds } },
       select: { areaReferencePriceEgp: true },
     });
-    const dropoffArea = await prisma.area.findUnique({
-      where: { id: parsedDropoffAreaId },
-      select: { areaReferencePriceEgp: true },
-    });
-
-    if (!pickupArea || !dropoffArea) {
+    if (areas.length !== new Set(areaIds).size) {
       return NextResponse.json({ available: false, message: "إحدى المناطق غير موجودة." });
     }
 
-    const approvedPairPrice = await getApprovedAreaFare(
-      prisma,
-      parsedPickupAreaId,
-      parsedDropoffAreaId,
-    );
-    const finalPrice = getAreaPairFare(
-      approvedPairPrice,
-      pickupArea.areaReferencePriceEgp,
-      dropoffArea.areaReferencePriceEgp,
-    );
+    let finalPrice: number | null = null;
+    if (parsedPickupAreaId !== null && parsedDropoffAreaId !== null) {
+      const pickupArea = await prisma.area.findUnique({
+        where: { id: parsedPickupAreaId },
+        select: { areaReferencePriceEgp: true },
+      });
+      const dropoffArea = await prisma.area.findUnique({
+        where: { id: parsedDropoffAreaId },
+        select: { areaReferencePriceEgp: true },
+      });
+      if (!pickupArea || !dropoffArea) {
+        return NextResponse.json({ available: false, message: "إحدى المناطق غير موجودة." });
+      }
+      const approvedPairPrice = await getApprovedAreaFare(
+        prisma,
+        parsedPickupAreaId,
+        parsedDropoffAreaId,
+      );
+      finalPrice = getAreaPairFare(
+        approvedPairPrice,
+        pickupArea.areaReferencePriceEgp,
+        dropoffArea.areaReferencePriceEgp,
+      );
+    } else {
+      finalPrice = areas[0]?.areaReferencePriceEgp ?? null;
+    }
 
     if (finalPrice === null) {
       return NextResponse.json({ available: false, message: "السعر غير متاح لهذه المنطقة." });

@@ -27,7 +27,7 @@ test("validates the customer's Egyptian phone before a new order is accepted", (
   assert.equal(isValidCustomerPhone("009661012345678"), false);
 });
 
-test("accepts GPS coordinates together with selected areas for both endpoints", () => {
+test("rejects GPS coordinates at both endpoints", () => {
   const gpsOrder = {
     ...baseOrder,
     pickupLat: 0,
@@ -35,7 +35,7 @@ test("accepts GPS coordinates together with selected areas for both endpoints", 
     dropoffLat: 29.9,
     dropoffLng: 32.5,
   };
-  assert.equal(createOrderSchema.safeParse(gpsOrder).success, true);
+  assert.equal(createOrderSchema.safeParse(gpsOrder).success, false);
 });
 
 test("accepts the pickupLatitude and pickupLongitude API aliases", () => {
@@ -103,7 +103,7 @@ test("allows GPS and manual selection independently for either endpoint", () => 
   );
 });
 
-test("rejects GPS coordinates without an area for the same endpoint", () => {
+test("accepts GPS without a manual area for one endpoint", () => {
   assert.equal(
     createOrderSchema.safeParse({
       ...baseOrder,
@@ -111,7 +111,7 @@ test("rejects GPS coordinates without an area for the same endpoint", () => {
       pickupLat: 29.9,
       pickupLng: 32.5,
     }).success,
-    false,
+    true,
   );
   assert.equal(
     createOrderSchema.safeParse({
@@ -120,7 +120,7 @@ test("rejects GPS coordinates without an area for the same endpoint", () => {
       dropoffLat: 29.9,
       dropoffLng: 32.5,
     }).success,
-    false,
+    true,
   );
   assert.equal(
     createOrderSchema.safeParse({

@@ -51,12 +51,12 @@ function isSameOrder(
   input: {
     orderDetails: string | null;
     governorateName: string;
-    pickupAreaId: number;
+    pickupAreaId: number | null;
     pickupArea: string | null;
     pickupDetails: string | null;
     pickupLat: number | null;
     pickupLng: number | null;
-    dropoffAreaId: number;
+    dropoffAreaId: number | null;
     dropoffArea: string | null;
     dropoffDetails: string | null;
     dropoffLat: number | null;
@@ -286,7 +286,10 @@ export async function POST(request: Request) {
         : Promise.resolve(null),
     ]);
 
-    if (!pickupArea || !dropoffArea) {
+    if (
+      (parsed.data.pickupAreaId !== null && !pickupArea) ||
+      (parsed.data.dropoffAreaId !== null && !dropoffArea)
+    ) {
       return NextResponse.json(
         { error: "إحدى المناطق المحددة لا تتبع محافظة السويس أو لم تعد متاحة." },
         { status: 400 },
@@ -296,8 +299,8 @@ export async function POST(request: Request) {
     const orderInput = {
       orderDetails: parsed.data.orderDetails || null,
       governorateName: operatingGovernorate.nameAr,
-      pickupAreaId: pickupArea.id,
-      pickupArea: pickupArea.nameAr,
+      pickupAreaId: pickupArea?.id ?? null,
+      pickupArea: pickupArea?.nameAr ?? null,
       pickupDetails: parsed.data.pickupDetails || null,
       pickupLat:
         parsed.data.pickupLatitude !== undefined
@@ -307,8 +310,8 @@ export async function POST(request: Request) {
         parsed.data.pickupLongitude !== undefined
           ? parsed.data.pickupLongitude
           : parsed.data.pickupLng ?? null,
-      dropoffAreaId: dropoffArea.id,
-      dropoffArea: dropoffArea.nameAr,
+      dropoffAreaId: dropoffArea?.id ?? null,
+      dropoffArea: dropoffArea?.nameAr ?? null,
       dropoffDetails: parsed.data.dropoffDetails || null,
       dropoffLat: parsed.data.dropoffLat,
       dropoffLng: parsed.data.dropoffLng,
@@ -368,7 +371,11 @@ export async function POST(request: Request) {
 
             const transactionAreas = await transaction.area.findMany({
               where: {
-                id: { in: [orderInput.pickupAreaId, orderInput.dropoffAreaId] },
+                id: {
+                  in: [orderInput.pickupAreaId, orderInput.dropoffAreaId].filter(
+                    (areaId): areaId is number => areaId !== null,
+                  ),
+                },
                 isActive: true,
                 governorateId: operatingGovernorate.id,
               },
@@ -377,7 +384,7 @@ export async function POST(request: Request) {
             const selectedAreaCount = new Set([
               orderInput.pickupAreaId,
               orderInput.dropoffAreaId,
-            ]).size;
+            ].filter((areaId): areaId is number => areaId !== null)).size;
             if (transactionAreas.length !== selectedAreaCount) {
               return { kind: "area-unavailable" as const };
             }
@@ -385,16 +392,26 @@ export async function POST(request: Request) {
             const transactionAreasById = new Map(
               transactionAreas.map((area) => [area.id, area]),
             );
-            const approvedPairPrice = await getApprovedAreaFare(
-              transaction,
-              orderInput.pickupAreaId,
-              orderInput.dropoffAreaId,
-            );
-            const fare = getAreaPairFare(
-              approvedPairPrice,
-              transactionAreasById.get(orderInput.pickupAreaId)?.areaReferencePriceEgp ?? null,
-              transactionAreasById.get(orderInput.dropoffAreaId)?.areaReferencePriceEgp ?? null,
-            );
+            let fare: number | null = null;
+            if (orderInput.pickupAreaId !== null && orderInput.dropoffAreaId !== null) {
+              const approvedPairPrice = await getApprovedAreaFare(
+                transaction,
+                orderInput.pickupAreaId,
+                orderInput.dropoffAreaId,
+              );
+              fare = getAreaPairFare(
+                approvedPairPrice,
+                transactionAreasById.get(orderInput.pickupAreaId)?.areaReferencePriceEgp ?? null,
+                transactionAreasById.get(orderInput.dropoffAreaId)?.areaReferencePriceEgp ?? null,
+              );
+            } else {
+              const availableAreaId =
+                orderInput.pickupAreaId ?? orderInput.dropoffAreaId;
+              const referenceFare = availableAreaId === null
+                ? null
+                : transactionAreasById.get(availableAreaId)?.areaReferencePriceEgp ?? null;
+              fare = referenceFare;
+            }
             if (fare === null) {
               return { kind: "fare-unavailable" as const };
             }
