@@ -57,5 +57,12 @@ async function AuthenticatedHome() {
     redirect("/complete-profile");
   }
 
-  return <HomeContent promoActive={isPromoActive()} />;
+  return (
+    <HomeContent
+      promoActive={isPromoActive()}
+      customerFullName={customer.fullName ?? ""}
+      customerPhone={customer.phone ?? ""}
+      customerGovernorate={customer.governorate ?? ""}
+    />
+  );
 }

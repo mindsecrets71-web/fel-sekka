@@ -141,7 +141,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           await prisma.customer.create({
             data: {
               email: user.email,
-              fullName: user.name || null,
+              fullName: null,
             },
           });
         }

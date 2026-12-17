@@ -93,16 +93,24 @@ function getErrorMessage(value: unknown, fallback: string) {
     : fallback;
 }
 
-export default function HomeContent({ promoActive }: { promoActive: boolean }) {
+export default function HomeContent({
+  promoActive,
+  customerFullName = "",
+  customerPhone = "",
+  customerGovernorate = "",
+}: {
+  promoActive: boolean;
+  customerFullName?: string;
+  customerPhone?: string;
+  customerGovernorate?: string;
+}) {
   const { data: session, status } = useSession();
   const [activeOrder, setActiveOrder] = useState<HomeOrder | null>(null);
   const [isLoadingOrder, setIsLoadingOrder] = useState(true);
   const [orderError, setOrderError] = useState("");
   const [refreshAttempt, setRefreshAttempt] = useState(0);
-  const fullName = session?.user?.fullName?.trim() || "";
-  const customerName = fullName || session?.user?.email?.trim() || "مرحباً بك";
-  const customerPhone = session?.user?.phone?.trim() || "";
-  const customerGovernorate = session?.user?.governorate?.trim() || "";
+  const fullName = customerFullName.trim();
+  const customerName = fullName || "مرحباً بك";
   const isCustomer = session?.user?.role === "customer";
   const isAdmin = session?.user?.role === "admin";
   const notificationCount = activeOrder?.history.length ?? 0;

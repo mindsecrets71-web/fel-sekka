@@ -97,6 +97,9 @@ export default function CompleteProfileForm() {
             <input
               type="text"
               required
+              minLength={2}
+              maxLength={100}
+              placeholder="اكتب الاسم الذي تريد ظهوره"
               className="w-full border p-3 rounded-lg"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
