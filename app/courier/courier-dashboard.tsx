@@ -413,6 +413,21 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   }, []);
 
   useEffect(() => {
+    const setUnavailableOnPageHide = () => {
+      void fetch("/api/courier/availability", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        keepalive: true,
+        body: JSON.stringify({ isAvailable: false }),
+      }).catch(() => undefined);
+    };
+
+    window.addEventListener("pagehide", setUnavailableOnPageHide);
+    return () => window.removeEventListener("pagehide", setUnavailableOnPageHide);
+  }, []);
+
+  useEffect(() => {
     const initialTimeoutId = window.setTimeout(() => void refreshOrders(), 0);
     const intervalId = window.setInterval(() => void refreshOrders(), 20_000);
     return () => {

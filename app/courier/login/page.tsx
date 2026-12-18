@@ -26,6 +26,16 @@ export default function CourierLoginPage() {
       if (result?.error) {
         setError("اسم المستخدم أو كلمة المرور غير صحيحة.");
       } else if (result?.url) {
+        try {
+          await fetch("/api/courier/availability", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({ isAvailable: true }),
+          });
+        } catch (availabilityError) {
+          console.error("Failed to enable courier availability:", availabilityError);
+        }
         window.location.assign(result.url);
       } else {
         setError("تعذر إتمام تسجيل الدخول. حاول مرة أخرى.");
