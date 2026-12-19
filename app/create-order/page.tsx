@@ -469,8 +469,13 @@ export default function CreateOrderPage() {
   const updateArea = useCallback(
     (kind: LocationKind, areaId: number | null) => {
       locationRequestId.current[kind] += 1;
-      if (kind === "pickup") setPickupTouched(true);
-      else setDropoffTouched(true);
+      if (areaId !== null) {
+        if (kind === "pickup") setPickupTouched(true);
+        else setDropoffTouched(true);
+      } else {
+        if (kind === "pickup") setPickupTouched(false);
+        else setDropoffTouched(false);
+      }
       setLocating((current) => (current === kind ? null : current));
       setFormError("");
 
@@ -509,8 +514,15 @@ export default function CreateOrderPage() {
     query: string,
     source: "input" | "selection",
   ) {
-    if (kind === "pickup") setPickupTouched(true);
-    else setDropoffTouched(true);
+    if (source === "input") {
+      setHasAttemptedSubmit(false);
+      if (kind === "pickup") setPickupTouched(false);
+      else setDropoffTouched(false);
+      setLocationMessages((current) => ({
+        ...current,
+        [kind]: null,
+      }));
+    }
 
     if (source === "input" && gpsSuggestion?.kind === kind && query !== gpsSuggestion.query) {
       setGpsSuggestion(null);

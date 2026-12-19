@@ -84,6 +84,10 @@ export default function SearchableSelect({
   const previousForceOpen = useRef(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [recentOptions, setRecentOptions] = useState<SearchableSelectOption[]>([]);
+  const [mobileSheetSize, setMobileSheetSize] = useState<{
+    height: number;
+    bottom: number;
+  } | null>(null);
   const awaitingAreaSelection = hasGpsSuggestion && value === null;
   const showClearButton =
     value !== null || query.trim().length > 0 || hasGpsSuggestion;
@@ -153,6 +157,35 @@ export default function SearchableSelect({
     }
     previousForceOpen.current = forceOpen;
   }, [forceOpen, onOpenChange]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !isOpen) return;
+
+    function updateMobileSheetSize() {
+      if (!window.matchMedia("(max-width: 639px)").matches) {
+        setMobileSheetSize(null);
+        return;
+      }
+      const viewport = window.visualViewport;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      setMobileSheetSize({
+        height: Math.max(320, Math.round(viewportHeight * 0.78)),
+        bottom: Math.max(0, window.innerHeight - viewportHeight - viewportTop),
+      });
+    }
+
+    const timeoutId = window.setTimeout(updateMobileSheetSize, 0);
+    window.visualViewport?.addEventListener("resize", updateMobileSheetSize);
+    window.visualViewport?.addEventListener("scroll", updateMobileSheetSize);
+    window.addEventListener("resize", updateMobileSheetSize);
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.visualViewport?.removeEventListener("resize", updateMobileSheetSize);
+      window.visualViewport?.removeEventListener("scroll", updateMobileSheetSize);
+      window.removeEventListener("resize", updateMobileSheetSize);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -359,7 +392,15 @@ export default function SearchableSelect({
             id={`${id}-options`}
             role="listbox"
             aria-label={label}
-            className="fixed inset-x-3 bottom-3 z-30 max-h-[65vh] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-2 shadow-2xl sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-full sm:mt-2 sm:max-h-72 sm:rounded-xl"
+            style={
+              mobileSheetSize
+                ? {
+                    height: `${mobileSheetSize.height}px`,
+                    bottom: `${mobileSheetSize.bottom}px`,
+                  }
+                : undefined
+            }
+            className="fixed inset-x-3 bottom-3 z-30 max-h-[78dvh] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-2 shadow-2xl sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-full sm:mt-2 sm:max-h-72 sm:rounded-xl"
           >
             {!query.trim() && recentOptions.length > 0 ? (
               <div className="mb-2">
