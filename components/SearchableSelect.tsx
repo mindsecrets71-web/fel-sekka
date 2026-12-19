@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -13,6 +13,8 @@ import {
 export type SearchableSelectOption = {
   value: number;
   label: string;
+  subtitle?: string;
+  searchTerms?: string[];
 };
 
 type SearchableSelectProps = {
@@ -44,7 +46,16 @@ function normalize(value: string) {
   return value
     .toLocaleLowerCase("ar")
     .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/\s+/g, " ")
     .trim();
+}
+
+function searchText(option: SearchableSelectOption) {
+  return normalize(
+    [option.label, option.subtitle ?? "", ...(option.searchTerms ?? [])].join(" "),
+  );
 }
 
 export default function SearchableSelect({
@@ -63,7 +74,6 @@ export default function SearchableSelect({
   showLocateButton = true,
   tone = "teal",
   hasGpsSuggestion = false,
-  emptyMessage = "لا توجد منطقة مطابقة.",
   message = null,
   onChange,
   onQueryChange,
@@ -73,6 +83,8 @@ export default function SearchableSelect({
 }: SearchableSelectProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const previousForceOpen = useRef(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [recentOptions, setRecentOptions] = useState<SearchableSelectOption[]>([]);
   const awaitingAreaSelection = hasGpsSuggestion && value === null;
   const showClearButton =
     value !== null || query.trim().length > 0 || hasGpsSuggestion;
@@ -133,7 +145,7 @@ export default function SearchableSelect({
     if (awaitingAreaSelection) return options;
     const search = normalize(query);
     if (!search) return options;
-    return options.filter((option) => normalize(option.label).includes(search));
+    return options.filter((option) => searchText(option).includes(search));
   }, [awaitingAreaSelection, options, query]);
 
   useEffect(() => {
@@ -142,6 +154,32 @@ export default function SearchableSelect({
     }
     previousForceOpen.current = forceOpen;
   }, [forceOpen, onOpenChange]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const timeoutId = window.setTimeout(() => {
+      try {
+        const stored = JSON.parse(
+          localStorage.getItem(`fel-sekka:recent-area:${id}`) ?? "[]",
+        ) as unknown;
+        if (!Array.isArray(stored)) return;
+        const recentValues = stored.filter(
+          (item): item is number => typeof item === "number",
+        );
+        setRecentOptions(
+          recentValues
+            .map((recentValue) =>
+              options.find((option) => option.value === recentValue),
+            )
+            .filter((option): option is SearchableSelectOption => option !== undefined)
+            .slice(0, 4),
+        );
+      } catch {
+        localStorage.removeItem(`fel-sekka:recent-area:${id}`);
+      }
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
+  }, [id, options]);
 
   useEffect(() => {
     function closeOnOutsidePointer(event: PointerEvent) {
@@ -157,6 +195,21 @@ export default function SearchableSelect({
   function selectOption(option: SearchableSelectOption) {
     onChange(option.value);
     onQueryChange(option.label, "selection");
+    if (typeof window !== "undefined") {
+      try {
+        const key = `fel-sekka:recent-area:${id}`;
+        const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
+        const values = Array.isArray(stored)
+          ? stored.filter((item): item is number => typeof item === "number")
+          : [];
+        localStorage.setItem(
+          key,
+          JSON.stringify([option.value, ...values.filter((value) => value !== option.value)].slice(0, 4)),
+        );
+      } catch {
+        localStorage.removeItem(`fel-sekka:recent-area:${id}`);
+      }
+    }
     onOpenChange(false);
   }
 
@@ -195,17 +248,39 @@ export default function SearchableSelect({
           disabled={disabled}
           placeholder={placeholder}
           autoComplete="off"
-          onFocus={() => onOpenChange(true)}
+          onFocus={() => {
+            setActiveIndex(0);
+            onOpenChange(true);
+          }}
           onChange={(event) => {
+            setActiveIndex(0);
             onQueryChange(event.target.value, "input");
             onOpenChange(true);
             if (value !== null) onChange(null);
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") onOpenChange(false);
-            if (event.key === "Enter" && isOpen && filteredOptions.length === 1) {
+            if (event.key === "ArrowDown" && isOpen) {
               event.preventDefault();
-              selectOption(filteredOptions[0]);
+              setActiveIndex((current) =>
+                filteredOptions.length === 0 ? 0 : (current + 1) % filteredOptions.length,
+              );
+            }
+            if (event.key === "ArrowUp" && isOpen) {
+              event.preventDefault();
+              setActiveIndex((current) =>
+                filteredOptions.length === 0
+                  ? 0
+                  : (current - 1 + filteredOptions.length) % filteredOptions.length,
+              );
+            }
+            if (
+              (event.key === "Enter" || event.key === "Tab") &&
+              isOpen &&
+              filteredOptions.length > 0
+            ) {
+              event.preventDefault();
+              selectOption(filteredOptions[Math.min(activeIndex, filteredOptions.length - 1)]);
             }
           }}
           className={`min-w-0 flex-1 bg-transparent py-3 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-gray-400 disabled:cursor-not-allowed ${
@@ -274,40 +349,91 @@ export default function SearchableSelect({
       )}
 
       {isOpen && !disabled && (
-        <div
-          id={`${id}-options`}
-          role="listbox"
-          aria-label={label}
-          className="absolute inset-x-0 top-full z-30 mt-2 max-h-60 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl"
-        >
-          {filteredOptions.length > 0 ? (
-            filteredOptions.map((option) => {
-              const isSelected = option.value === value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => selectOption(option)}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-right text-sm transition ${
-                    isSelected
-                      ? toneClasses.selected
-                      : "text-gray-700 hover:bg-gray-50"
-                  }`}
-                >
-                  <span>{option.label}</span>
-                  {isSelected && <Check aria-hidden="true" className="h-4 w-4" />}
-                </button>
-              );
-            })
-          ) : (
-            <p className="px-3 py-4 text-center text-sm text-gray-500">
-              {emptyMessage}
-            </p>
-          )}
-        </div>
+        <>
+          <button
+            type="button"
+            aria-label="إغلاق قائمة المناطق"
+            onClick={() => onOpenChange(false)}
+            className="fixed inset-0 z-20 bg-slate-950/30 sm:hidden"
+          />
+          <div
+            id={`${id}-options`}
+            role="listbox"
+            aria-label={label}
+            className="fixed inset-x-3 bottom-3 z-30 max-h-[65vh] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-2 shadow-2xl sm:absolute sm:inset-x-0 sm:bottom-auto sm:top-full sm:mt-2 sm:max-h-72 sm:rounded-xl"
+          >
+            {!query.trim() && recentOptions.length > 0 ? (
+              <div className="mb-2">
+                <p className="px-3 py-2 text-xs font-extrabold text-gray-500">
+                  آخر المناطق التي اخترتها
+                </p>
+                {recentOptions.map((option) => (
+                  <button
+                    key={`recent-${option.value}`}
+                    type="button"
+                    role="option"
+                    aria-selected={option.value === value}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => selectOption(option)}
+                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-right text-sm transition ${
+                      option.value === value
+                        ? toneClasses.selected
+                        : "text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-bold">{option.label}</span>
+                      {option.subtitle ? (
+                        <span className="mt-0.5 block text-xs text-gray-500">{option.subtitle}</span>
+                      ) : null}
+                    </span>
+                    {option.value === value && <Check aria-hidden="true" className="h-4 w-4" />}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {filteredOptions.length > 0 ? (
+              <>
+                <p className="px-3 py-2 text-xs font-extrabold text-gray-500">
+                  محافظة السويس
+                </p>
+                {filteredOptions.map((option, index) => {
+                  const isSelected = option.value === value;
+                  const isActive = index === activeIndex;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => selectOption(option)}
+                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-right text-sm transition ${
+                        isSelected || isActive
+                          ? toneClasses.selected
+                          : "text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block font-bold">{option.label}</span>
+                        {option.subtitle ? (
+                          <span className="mt-0.5 block text-xs text-gray-500">{option.subtitle}</span>
+                        ) : null}
+                      </span>
+                      {(isSelected || isActive) && <Check aria-hidden="true" className="h-4 w-4" />}
+                    </button>
+                  );
+                })}
+              </>
+            ) : (
+              <p className="px-3 py-6 text-center text-sm font-semibold text-gray-500">
+                لا توجد نتائج
+              </p>
+            )}
+          </div>
+        </>
       )}
 
       {message && (

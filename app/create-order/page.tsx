@@ -188,7 +188,18 @@ export default function CreateOrderPage() {
   });
 
   const options = useMemo<SearchableSelectOption[]>(
-    () => areas.map((area) => ({ value: area.id, label: area.nameAr })),
+    () =>
+      areas.map((area) => ({
+        value: area.id,
+        label: area.nameAr,
+        subtitle: SUEZ_GOVERNORATE_NAME,
+        searchTerms: [
+          area.nameAr,
+          normalizeAreaName(area.nameAr),
+          area.nameAr.includes("السويس") ? "suez" : "",
+          area.nameAr.includes("حسين") ? "abu hussein abou hussein" : "",
+        ],
+      })),
     [areas],
   );
   const gpsUsedFor = gpsSuggestion?.kind ?? null;
@@ -950,6 +961,16 @@ export default function CreateOrderPage() {
       return;
     }
     if (!hasPickupLocation || !hasDropoffLocation) {
+      setPickupTouched(true);
+      setDropoffTouched(true);
+      setLocationMessages((current) => ({
+        pickup: !hasPickupLocation
+          ? { kind: "error", text: "اختر منطقة الاستلام لإكمال الطلب." }
+          : current.pickup,
+        dropoff: !hasDropoffLocation
+          ? { kind: "error", text: "اختر منطقة التسليم لإكمال الطلب." }
+          : current.dropoff,
+      }));
       setFormError("حدد الاستلام والتسليم عبر GPS أو منطقة لكل منهما.");
       return;
     }
