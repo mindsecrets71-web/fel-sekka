@@ -21,7 +21,6 @@ export const FINAL_CUSTOMER_ORDER_STATUS_CODES = [
 export const ACTIVE_CUSTOMER_ORDER_STATUS_CODES = [
   "waiting_assignment",
   "assigned",
-  "awaiting_customer",
   "disputed",
   "escalated",
 ] as const;

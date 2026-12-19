@@ -157,6 +157,7 @@ export async function GET() {
             reasonCode: true,
             notes: true,
             createdAt: true,
+            courier: { select: { fullName: true, phone: true } },
           },
           orderBy: { createdAt: "desc" },
           take: 1,

@@ -12,6 +12,7 @@ import {
   Clock3,
   MapPin,
   PackageCheck,
+  Phone,
   Scooter,
   Star,
   X,
@@ -36,6 +37,7 @@ type DeliveryReport = {
   reasonCode: string | null;
   notes: string | null;
   createdAt: string;
+  courier: { fullName: string; phone: string } | null;
 };
 type TrackedOrder = {
   id: string;
@@ -84,7 +86,11 @@ function isTrackedOrder(value: unknown): value is TrackedOrder {
       typeof value.deliveryReport.result === "string" &&
       nullableString(value.deliveryReport.reasonCode) &&
       nullableString(value.deliveryReport.notes) &&
-      typeof value.deliveryReport.createdAt === "string");
+      typeof value.deliveryReport.createdAt === "string" &&
+      (value.deliveryReport.courier === null ||
+        (isRecord(value.deliveryReport.courier) &&
+          typeof value.deliveryReport.courier.fullName === "string" &&
+          typeof value.deliveryReport.courier.phone === "string")));
   const ratingValid =
     value.rating === null ||
     (isRecord(value.rating) &&
@@ -392,10 +398,13 @@ function TrackOrderContent() {
 
   const requestedOrderNumber = searchParams.get("orderNumber") ?? "";
   const historyOrders = orders.filter((order) =>
-    !isActiveCustomerOrderStatus(order.status.code),
+    !isActiveCustomerOrderStatus(order.status.code) &&
+    order.status.code !== "awaiting_customer",
   );
   const activeOrders = orders.filter(
-    (order) => isActiveCustomerOrderStatus(order.status.code),
+    (order) =>
+      isActiveCustomerOrderStatus(order.status.code) ||
+      order.status.code === "awaiting_customer",
   );
   const requestedActiveOrder = activeOrders.find(
     (order) => order.orderNumber === requestedOrderNumber,
@@ -573,7 +582,8 @@ function TrackOrderContent() {
               تابع طلبك النشط وراجع سجل طلباتك السابقة.
             </p>
           </div>
-          {activeOrder && (
+          {activeOrder &&
+            activeOrder.status.code !== "awaiting_customer" && (
             <p className="max-w-xs rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800">
               لديك طلب قيد التنفيذ، لا يمكنك إنشاء طلب جديد حتى يكتمل أو يتم إلغاؤه.
             </p>
@@ -697,12 +707,35 @@ function TrackOrderContent() {
                     </p>
                   )}
 
-                  {activeOrder.status.code === "awaiting_customer" &&
-                    getDeliveryReasonText(activeOrder.deliveryReport) && (
-                      <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold leading-6 text-amber-900">
-                        سبب عدم التوصيل: {getDeliveryReasonText(activeOrder.deliveryReport)}
+                  {activeOrder.status.code === "awaiting_customer" && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                      <p className="text-sm font-extrabold leading-6 text-amber-950">
+                        المندوب حاول يتصل بك ولم ترد. يمكنك الاتصال به أو إنشاء طلب جديد.
                       </p>
-                    )}
+                      {getDeliveryReasonText(activeOrder.deliveryReport) ? (
+                        <p className="mt-2 text-sm font-semibold text-amber-900">
+                          السبب: {getDeliveryReasonText(activeOrder.deliveryReport)}
+                        </p>
+                      ) : null}
+                      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                        {activeOrder.deliveryReport?.courier?.phone ? (
+                          <a
+                            href={`tel:${activeOrder.deliveryReport.courier.phone.replace(/[^\d+]/g, "")}`}
+                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-extrabold text-white"
+                          >
+                            <Phone aria-hidden="true" className="h-4 w-4" />
+                            اتصل بالمندوب
+                          </a>
+                        ) : null}
+                        <Link
+                          href="/create-order"
+                          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-4 text-sm font-extrabold text-white"
+                        >
+                          إنشاء طلب جديد
+                        </Link>
+                      </div>
+                    </div>
+                  )}
 
                   {activeOrder.details && (
                     <div className="rounded-xl border border-gray-100 p-3">
