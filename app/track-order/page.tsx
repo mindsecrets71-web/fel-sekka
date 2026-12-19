@@ -166,7 +166,6 @@ function formatCustomerOrderNumber(orderNumber: string) {
 const ACTIVE_TRACK_ORDER_STATUS_CODES = new Set([
   "waiting_assignment",
   "assigned",
-  "awaiting_customer",
   "disputed",
   "escalated",
 ]);
