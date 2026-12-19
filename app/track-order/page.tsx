@@ -21,7 +21,6 @@ import {
   CUSTOMER_ORDER_STATUS_STEPS,
   getCustomerOrderStageIndex,
   getCustomerOrderStatusLabel,
-  isActiveCustomerOrderStatus,
 } from "@/lib/order-workflow";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -163,6 +162,14 @@ function formatDate(value: string) {
 function formatCustomerOrderNumber(orderNumber: string) {
   return orderNumber.replace(/^ORD-/i, "");
 }
+
+const ACTIVE_TRACK_ORDER_STATUS_CODES = new Set([
+  "waiting_assignment",
+  "assigned",
+  "awaiting_customer",
+  "disputed",
+  "escalated",
+]);
 
 function getStatusBadgeClass(statusCode: string) {
   if (["cancelled", "rejected", "failed"].includes(statusCode)) {
@@ -399,13 +406,10 @@ function TrackOrderContent() {
 
   const requestedOrderNumber = searchParams.get("orderNumber") ?? "";
   const historyOrders = orders.filter((order) =>
-    !isActiveCustomerOrderStatus(order.status.code) &&
-    order.status.code !== "awaiting_customer",
+    !ACTIVE_TRACK_ORDER_STATUS_CODES.has(order.status.code),
   );
   const activeOrders = orders.filter(
-    (order) =>
-      isActiveCustomerOrderStatus(order.status.code) ||
-      order.status.code === "awaiting_customer",
+    (order) => ACTIVE_TRACK_ORDER_STATUS_CODES.has(order.status.code),
   );
   const requestedActiveOrder = activeOrders.find(
     (order) => order.orderNumber === requestedOrderNumber,
@@ -494,6 +498,7 @@ function TrackOrderContent() {
       );
       setCancelMessage("تم إلغاء الطلب بنجاح.");
       setIsCancelDialogOpen(false);
+      router.replace("/track-order", { scroll: false });
       void fetchOrders()
         .then(setOrders)
         .catch((error) =>
