@@ -210,6 +210,27 @@ function getDropoffLocationDisplay(order: CourierOrder) {
   return getRegionName(order.dropoffAreaName, order.dropoffGovernorateName);
 }
 
+function formatShortOrderNumber(orderNumber: string) {
+  return orderNumber.replace(/^ORD-\d+-/i, "");
+}
+
+function getLocationCopyText(
+  kind: "pickup" | "dropoff",
+  order: CourierOrder,
+) {
+  if (kind === "pickup" && hasPickupCoordinates(order)) {
+    const pickupUrl = `https://www.google.com/maps?q=${order.pickupLatitude},${order.pickupLongitude}`;
+    return `الاستلام: العميل حدد موقعه (${order.pickupLatitude}, ${order.pickupLongitude}) — ${pickupUrl}`;
+  }
+  if (kind === "dropoff" && hasDropoffCoordinates(order)) {
+    const dropoffUrl = `https://www.google.com/maps?q=${order.dropoffLatitude},${order.dropoffLongitude}`;
+    return `التسليم: العميل حدد موقعه (${order.dropoffLatitude}, ${order.dropoffLongitude}) — ${dropoffUrl}`;
+  }
+  return kind === "pickup"
+    ? `الاستلام: ${getRegionName(order.pickupAreaName, order.governorateName)}`
+    : `التسليم: ${getRegionName(order.dropoffAreaName, order.dropoffGovernorateName)}`;
+}
+
 function getAddressDetail(
   address: string,
   areaName: string | null,
@@ -280,6 +301,10 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [acceptingOrderId, setAcceptingOrderId] = useState<string | null>(null);
   const [phoneCopyMessage, setPhoneCopyMessage] = useState("");
   const [addressCopyMessage, setAddressCopyMessage] = useState<{
+    orderId: string;
+    message: string;
+  } | null>(null);
+  const [orderNumberCopyMessage, setOrderNumberCopyMessage] = useState<{
     orderId: string;
     message: string;
   } | null>(null);
@@ -754,14 +779,45 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     }
   }
 
-  async function copyPickupAddress(order: CourierOrder) {
+  async function copyCourierOrder(order: CourierOrder) {
     try {
-      await navigator.clipboard.writeText(order.pickupAddress);
-      setAddressCopyMessage({ orderId: order.id, message: "تم نسخ العنوان." });
+      const customerName =
+        order.merchantId
+          ? order.customerName ?? order.customer.name
+          : order.customer.name;
+      const customerPhone =
+        order.merchantId ? order.customerPhone : order.customer.phone;
+      const lines = [
+        `رقم الطلب: ${order.orderNumber}`,
+        `العميل: ${customerName}`,
+        `رقم الهاتف: ${customerPhone}`,
+        getLocationCopyText("pickup", order),
+        getLocationCopyText("dropoff", order),
+      ];
+      if (order.details?.trim()) {
+        lines.push(`تفاصيل الطلب: ${order.details.trim()}`);
+      }
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setAddressCopyMessage({ orderId: order.id, message: "تم نسخ بيانات الطلب" });
     } catch {
       setAddressCopyMessage({
         orderId: order.id,
-        message: "تعذر نسخ العنوان من هذا المتصفح.",
+        message: "تعذر نسخ بيانات الطلب من هذا المتصفح.",
+      });
+    }
+  }
+
+  async function copyOrderNumber(order: CourierOrder) {
+    try {
+      await navigator.clipboard.writeText(order.orderNumber);
+      setOrderNumberCopyMessage({
+        orderId: order.id,
+        message: "تم نسخ رقم الطلب",
+      });
+    } catch {
+      setOrderNumberCopyMessage({
+        orderId: order.id,
+        message: "تعذر نسخ رقم الطلب",
       });
     }
   }
@@ -1014,7 +1070,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     <article key={order.id} className="rounded-xl border border-red-100 bg-red-50/40 p-4">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className="font-extrabold text-slate-900">طلب رقم {order.orderNumber}</p>
+                          <p className="font-extrabold text-slate-900">طلب رقم {formatShortOrderNumber(order.orderNumber)}</p>
                           <p className="mt-1 text-sm font-bold text-slate-700">
                             {order.merchantName ?? order.customerName}
                           </p>
@@ -1046,11 +1102,27 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
             </div>
             <article className="mt-3 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-extrabold text-slate-900">طلب رقم {activeOrder.orderNumber}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-extrabold text-slate-900">
+                    طلب رقم {formatShortOrderNumber(activeOrder.orderNumber)}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => void copyOrderNumber(activeOrder)}
+                    className="min-h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-700"
+                  >
+                    نسخ الرقم
+                  </button>
+                </div>
                 <span className="rounded-full bg-white px-3 py-1 text-sm font-bold text-teal-800">
                   {activeOrder.status.nameAr}
                 </span>
               </div>
+              {orderNumberCopyMessage?.orderId === activeOrder.id ? (
+                <p role="status" className="mt-2 text-xs font-semibold text-slate-600">
+                  {orderNumberCopyMessage.message}
+                </p>
+              ) : null}
               {activeOrder.merchantId ? (
                 <div className="mt-4">
                   <p className="rounded-xl bg-amber-50 px-4 py-3 text-lg font-black text-amber-900">
@@ -1105,10 +1177,10 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
               <div className="mt-4">
                 <button
                   type="button"
-                  onClick={() => void copyPickupAddress(activeOrder)}
+                  onClick={() => void copyCourierOrder(activeOrder)}
                   className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
                 >
-                  نسخ العنوان
+                  نسخ بيانات الطلب
                 </button>
               </div>
               {addressCopyMessage?.orderId === activeOrder.id ? (
@@ -1322,11 +1394,27 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 {filteredOpenOrders.map((order) => (
                   <article key={order.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:shadow-md">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h3 className="text-lg font-extrabold text-slate-900">طلب رقم {order.orderNumber}</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-lg font-extrabold text-slate-900">
+                          طلب رقم {formatShortOrderNumber(order.orderNumber)}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => void copyOrderNumber(order)}
+                          className="min-h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-700"
+                        >
+                          نسخ الرقم
+                        </button>
+                      </div>
                       <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">
                         {getTimeSinceCreated(order.createdAt, now)}
                       </span>
                     </div>
+                    {orderNumberCopyMessage?.orderId === order.id ? (
+                      <p role="status" className="mt-2 text-xs font-semibold text-slate-600">
+                        {orderNumberCopyMessage.message}
+                      </p>
+                    ) : null}
                     <dl className="mt-4 flex-1 space-y-3 text-sm text-slate-700">
                       <div className="rounded-xl bg-slate-50 p-3">
                         <dt className="text-xs font-bold text-slate-500">اسم العميل</dt>
