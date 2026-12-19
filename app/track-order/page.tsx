@@ -12,7 +12,6 @@ import {
   Clock3,
   MapPin,
   PackageCheck,
-  Phone,
   Scooter,
   Star,
   X,
@@ -710,23 +709,14 @@ function TrackOrderContent() {
                   {activeOrder.status.code === "awaiting_customer" && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
                       <p className="text-sm font-extrabold leading-6 text-amber-950">
-                        المندوب حاول يتصل بك ولم ترد. يمكنك الاتصال به أو إنشاء طلب جديد.
+                        المندوب حاول يتصل بك ولم ترد. يمكنك إنشاء طلب جديد.
                       </p>
                       {getDeliveryReasonText(activeOrder.deliveryReport) ? (
                         <p className="mt-2 text-sm font-semibold text-amber-900">
                           السبب: {getDeliveryReasonText(activeOrder.deliveryReport)}
                         </p>
                       ) : null}
-                      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                        {activeOrder.deliveryReport?.courier?.phone ? (
-                          <a
-                            href={`tel:${activeOrder.deliveryReport.courier.phone.replace(/[^\d+]/g, "")}`}
-                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-extrabold text-white"
-                          >
-                            <Phone aria-hidden="true" className="h-4 w-4" />
-                            اتصل بالمندوب
-                          </a>
-                        ) : null}
+                      <div className="mt-4">
                         <Link
                           href="/create-order"
                           className="inline-flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-4 text-sm font-extrabold text-white"
