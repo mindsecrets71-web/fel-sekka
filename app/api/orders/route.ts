@@ -177,10 +177,12 @@ export async function GET() {
             createdAt: entry.createdAt.toISOString(),
           })),
           deliveryReport: order.deliveryReports[0]
-            ? {
+            ? ["awaiting_customer", "not_delivered", "failed"].includes(order.status.code)
+              ? {
                 ...order.deliveryReports[0],
                 createdAt: order.deliveryReports[0].createdAt.toISOString(),
               }
+              : null
             : null,
           rating: order.rating
             ? { ...order.rating, createdAt: order.rating.createdAt.toISOString() }

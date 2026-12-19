@@ -69,6 +69,8 @@ const customerStatusAliases: Record<string, string> = {
 const customerStatusLabels: Record<string, string> = {
   waiting_assignment: "جاري البحث عن مندوب...",
   assigned: "جاري الاستلام",
+  delivered: "تم التوصيل",
+  cancelled: "تم إلغاء الطلب",
   awaiting_customer: "لم يتم التوصيل - في انتظار ردك",
   failed: "لم يتم التوصيل",
   disputed: "الطلب قيد مراجعة الاعتراض",

@@ -194,6 +194,8 @@ function getCustomerStatusMessage(statusCode: string) {
       return "تم استلام طلبك بنجاح، وسيتواصل معك المندوب لتأكيد التفاصيل.";
     case "delivered":
       return "تم توصيل طلبك بنجاح، شكرًا لاستخدامك فالسكة.";
+    case "cancelled":
+      return "تم إلغاء الطلب.";
     default:
       return null;
   }
@@ -386,7 +388,7 @@ function TrackOrderContent() {
     void loadOrders();
     const interval = window.setInterval(() => {
       void loadOrders();
-    }, 5000);
+    }, 10_000);
 
     return () => {
       active = false;
@@ -706,7 +708,9 @@ function TrackOrderContent() {
                     </p>
                   )}
 
-                  {activeOrder.status.code === "awaiting_customer" && (
+                  {["awaiting_customer", "not_delivered", "failed"].includes(
+                    activeOrder.status.code,
+                  ) && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
                       <p className="text-sm font-extrabold leading-6 text-amber-950">
                         المندوب حاول يتصل بك ولم ترد. يمكنك إنشاء طلب جديد.
@@ -880,7 +884,9 @@ function TrackOrderContent() {
                                 />
                               )}
                               <OrderRoute order={order} compact />
-                              {getDeliveryReasonText(order.deliveryReport) && (
+                              {["awaiting_customer", "not_delivered", "failed"].includes(
+                                order.status.code,
+                              ) && getDeliveryReasonText(order.deliveryReport) && (
                                 <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
                                   سبب عدم التوصيل: {getDeliveryReasonText(order.deliveryReport)}
                                 </p>
