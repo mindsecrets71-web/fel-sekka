@@ -47,10 +47,7 @@ export async function POST(request: Request) {
             where: { endpoint: subscription.endpoint },
             select: { id: true, customerId: true, courierId: true },
           });
-          if (
-            existing &&
-            (existing.customerId !== null || existing.courierId !== courierId)
-          ) {
+          if (existing && existing.customerId !== null) {
             throw new SubscriptionOwnershipConflictError();
           }
 
@@ -62,6 +59,7 @@ export async function POST(request: Request) {
             await transaction.pushSubscription.update({
               where: { id: existing.id },
               data: {
+                courierId,
                 p256dh: subscription.keys.p256dh,
                 auth: subscription.keys.auth,
                 expirationTime,

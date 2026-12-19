@@ -348,6 +348,8 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState("");
   const [isEnablingNotifications, setIsEnablingNotifications] = useState(false);
+  const [needsNotificationReassignment, setNeedsNotificationReassignment] =
+    useState(false);
   const [newOrderToast, setNewOrderToast] = useState("");
   const audioContextRef = useRef<AudioContext | null>(null);
   const reportEligibleAt =
@@ -644,7 +646,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
     return () => window.clearTimeout(timeoutId);
   }, [newOrderToast]);
 
-  const enableNotifications = useCallback(async () => {
+  const enableNotifications = useCallback(async (forceRenew = false) => {
     setIsEnablingNotifications(true);
     setPushSubscriptionStatus("enabling");
     setNotificationMessage("");
@@ -674,6 +676,13 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       }
 
       const registration = await navigator.serviceWorker.register("/sw.js");
+      if (forceRenew) {
+        const existingSubscription =
+          await registration.pushManager.getSubscription();
+        if (existingSubscription) {
+          await existingSubscription.unsubscribe();
+        }
+      }
       const subscription =
         (await registration.pushManager.getSubscription()) ??
         (await registration.pushManager.subscribe({
@@ -697,6 +706,12 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
           isRecord(responseBody) && typeof responseBody.error === "string"
             ? responseBody.error
             : "تعذر حفظ اشتراك الإشعارات.";
+        if (response.status === 409) {
+          setNeedsNotificationReassignment(true);
+          setNotificationMessage(
+            "تفعيل الاشتراك لهذا الحساب يتطلب إنشاء اشتراك جديد.",
+          );
+        }
         throw new Error(message);
       }
 
@@ -706,6 +721,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       await context.resume();
       setPushSubscriptionStatus("enabled");
       setShowNotificationBanner(false);
+      setNeedsNotificationReassignment(false);
       setNotificationMessage("تم تفعيل إشعارات الطلبات على هذا الجهاز.");
     } catch (error) {
       setPushSubscriptionStatus("disabled");
@@ -947,6 +963,30 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
               ) : null}
               {isEnablingNotifications ? "جارٍ التفعيل..." : "تفعيل الآن"}
+            </button>
+          </section>
+        ) : null}
+
+        {needsNotificationReassignment ? (
+          <section className="mt-3 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-extrabold text-amber-950">
+                الاشتراك الحالي مرتبط بجهاز أو حساب غير المندوب النشط.
+              </p>
+              <p className="mt-1 text-xs text-amber-800">
+                أنشئ اشتراكاً جديداً لهذا الحساب على هذا الجهاز.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void enableNotifications(true)}
+              disabled={isEnablingNotifications}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-extrabold text-white disabled:opacity-60"
+            >
+              {isEnablingNotifications ? (
+                <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
+              ) : null}
+              تفعيل الإشعارات لهذا الحساب
             </button>
           </section>
         ) : null}
