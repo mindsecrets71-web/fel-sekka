@@ -196,6 +196,20 @@ function getRegionName(areaName: string | null, governorateName: string) {
   return [areaName, governorateName].filter(Boolean).join("، ") || "غير محددة";
 }
 
+function getPickupLocationDisplay(order: CourierOrder) {
+  if (hasPickupCoordinates(order)) {
+    return "📍 العميل حدد موقعه";
+  }
+  return getRegionName(order.pickupAreaName, order.governorateName);
+}
+
+function getDropoffLocationDisplay(order: CourierOrder) {
+  if (hasDropoffCoordinates(order)) {
+    return "📍 العميل حدد موقعه";
+  }
+  return getRegionName(order.dropoffAreaName, order.dropoffGovernorateName);
+}
+
 function getAddressDetail(
   address: string,
   areaName: string | null,
@@ -1056,18 +1070,11 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     </div>
                     <div>
                       <dt className="font-bold">منطقة التسليم</dt>
-                      <dd>{getRegionName(activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName)}</dd>
+                      <dd>{getDropoffLocationDisplay(activeOrder)}</dd>
                     </div>
                     <div>
                       <dt className="font-bold">منطقة الاستلام</dt>
-                      <dd>{getRegionName(activeOrder.pickupAreaName, activeOrder.governorateName)}</dd>
-                      {hasPickupCoordinates(activeOrder) ? (
-                        <dd className="mt-1">
-                          <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
-                            📍 موقع المحل محدد
-                          </span>
-                        </dd>
-                      ) : null}
+                      <dd>{getPickupLocationDisplay(activeOrder)}</dd>
                     </div>
                     <div>
                       <dt className="font-bold">تفاصيل الطلب</dt>
@@ -1086,25 +1093,11 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                   </div>
                   <div>
                     <dt className="font-bold">منطقة الاستلام</dt>
-                    <dd>{getRegionName(activeOrder.pickupAreaName, activeOrder.governorateName)}</dd>
-                    {hasPickupCoordinates(activeOrder) ? (
-                      <dd className="mt-1">
-                        <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
-                          📍 العميل حدد موقعه
-                        </span>
-                      </dd>
-                    ) : null}
+                    <dd>{getPickupLocationDisplay(activeOrder)}</dd>
                   </div>
                   <div>
                     <dt className="font-bold">منطقة التسليم</dt>
-                    <dd>{getRegionName(activeOrder.dropoffAreaName, activeOrder.dropoffGovernorateName)}</dd>
-                    {hasDropoffCoordinates(activeOrder) ? (
-                      <dd className="mt-1">
-                        <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
-                          📍 العميل حدد موقعه
-                        </span>
-                      </dd>
-                    ) : null}
+                    <dd>{getDropoffLocationDisplay(activeOrder)}</dd>
                   </div>
                   <div><dt className="font-bold">تفاصيل الطلب</dt><dd>{activeOrder.details || "لا توجد تفاصيل إضافية."}</dd></div>
                 </dl>
@@ -1352,16 +1345,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                       ) : null}
                       <div>
                         <dt className="font-bold text-slate-500">منطقة الاستلام</dt>
-                        <dd className="mt-1 font-semibold text-slate-900">{getRegionName(order.pickupAreaName, order.governorateName)}</dd>
-                        {hasPickupCoordinates(order) ? (
-                          <dd className="mt-1">
-                            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-100">
-                              {order.merchantId ? "📍 موقع المحل محدد" : "📍 العميل حدد موقعه"}
-                            </span>
-                          </dd>
-                        ) : null}
+                        <dd className="mt-1 font-semibold text-slate-900">{getPickupLocationDisplay(order)}</dd>
                       </div>
-                      {getAddressDetail(
+                      {!hasPickupCoordinates(order) && getAddressDetail(
                         order.pickupAddress,
                         order.pickupAreaName,
                         order.governorateName,
@@ -1373,16 +1359,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                       ) : null}
                       <div>
                         <dt className="font-bold text-slate-500">منطقة التسليم</dt>
-                        <dd className="mt-1 font-semibold text-slate-900">{getRegionName(order.dropoffAreaName, order.dropoffGovernorateName)}</dd>
-                        {hasDropoffCoordinates(order) ? (
-                          <dd className="mt-1">
-                            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-100">
-                              📍 العميل حدد موقعه
-                            </span>
-                          </dd>
-                        ) : null}
+                        <dd className="mt-1 font-semibold text-slate-900">{getDropoffLocationDisplay(order)}</dd>
                       </div>
-                      {getAddressDetail(
+                      {!hasDropoffCoordinates(order) && getAddressDetail(
                         order.dropoffAddress,
                         order.dropoffAreaName,
                         order.dropoffGovernorateName,
