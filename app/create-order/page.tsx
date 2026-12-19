@@ -192,7 +192,6 @@ export default function CreateOrderPage() {
       areas.map((area) => ({
         value: area.id,
         label: area.nameAr,
-        subtitle: SUEZ_GOVERNORATE_NAME,
         searchTerms: [
           area.nameAr,
           normalizeAreaName(area.nameAr),

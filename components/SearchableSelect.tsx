@@ -13,7 +13,6 @@ import {
 export type SearchableSelectOption = {
   value: number;
   label: string;
-  subtitle?: string;
   searchTerms?: string[];
 };
 
@@ -54,7 +53,7 @@ function normalize(value: string) {
 
 function searchText(option: SearchableSelectOption) {
   return normalize(
-    [option.label, option.subtitle ?? "", ...(option.searchTerms ?? [])].join(" "),
+    [option.label, ...(option.searchTerms ?? [])].join(" "),
   );
 }
 
@@ -383,9 +382,6 @@ export default function SearchableSelect({
                   >
                     <span className="min-w-0">
                       <span className="block font-bold">{option.label}</span>
-                      {option.subtitle ? (
-                        <span className="mt-0.5 block text-xs text-gray-500">{option.subtitle}</span>
-                      ) : null}
                     </span>
                     {option.value === value && <Check aria-hidden="true" className="h-4 w-4" />}
                   </button>
@@ -418,9 +414,6 @@ export default function SearchableSelect({
                     >
                       <span className="min-w-0">
                         <span className="block font-bold">{option.label}</span>
-                        {option.subtitle ? (
-                          <span className="mt-0.5 block text-xs text-gray-500">{option.subtitle}</span>
-                        ) : null}
                       </span>
                       {(isSelected || isActive) && <Check aria-hidden="true" className="h-4 w-4" />}
                     </button>
