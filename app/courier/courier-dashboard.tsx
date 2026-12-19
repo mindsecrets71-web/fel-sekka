@@ -27,11 +27,11 @@ type CourierOrder = {
   id: string;
   orderNumber: string;
   createdAt: string;
-  customer: { name: string; phone: string };
+  customer: { name: string; phone: string | null };
   merchantId: string | null;
   merchantName: string | null;
   customerName: string | null;
-  customerPhone: string;
+  customerPhone: string | null;
   pickupLatitude: number | null;
   pickupLongitude: number | null;
   pickupAreaName: string | null;
@@ -95,7 +95,7 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     typeof value.createdAt !== "string" ||
     !Number.isFinite(Date.parse(value.createdAt)) ||
     typeof value.customer.name !== "string" ||
-    typeof value.customer.phone !== "string" ||
+    !(typeof value.customer.phone === "string" || value.customer.phone === null || value.customer.phone === undefined) ||
     !(typeof value.merchantId === "string" || value.merchantId === null) ||
     !(typeof value.customerName === "string" || value.customerName === null) ||
     !(typeof value.customerPhone === "string" || value.customerPhone === null) ||
@@ -119,11 +119,20 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     id: value.id,
     orderNumber: value.orderNumber,
     createdAt: value.createdAt,
-    customer: { name: value.customer.name, phone: value.customer.phone },
+    customer: {
+      name: value.customer.name,
+      phone:
+        typeof value.customer.phone === "string" ? value.customer.phone : null,
+    },
     merchantId: value.merchantId,
     merchantName: value.merchantName,
     customerName: value.customerName,
-    customerPhone: value.customerPhone ?? value.customer.phone,
+    customerPhone:
+      typeof value.customerPhone === "string"
+        ? value.customerPhone
+        : typeof value.customer.phone === "string"
+          ? value.customer.phone
+          : null,
     pickupLatitude: value.pickupLatitude,
     pickupLongitude: value.pickupLongitude,
     pickupAreaName: value.pickupAreaName,
@@ -786,7 +795,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
           ? order.customerName ?? order.customer.name
           : order.customer.name;
       const customerPhone =
-        order.merchantId ? order.customerPhone : order.customer.phone;
+        order.merchantId
+          ? order.customerPhone ?? order.customer.phone ?? ""
+          : order.customer.phone ?? order.customerPhone ?? "";
       const lines = [
         `رقم الطلب: ${order.orderNumber}`,
         `العميل: ${customerName}`,
@@ -1189,7 +1200,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                 </p>
               ) : null}
               <a
-                href={`tel:${(activeOrder.merchantId ? activeOrder.customerPhone : activeOrder.customer.phone).replace(/[^\d+]/g, "")}`}
+                href={`tel:${(activeOrder.merchantId
+                  ? activeOrder.customerPhone ?? activeOrder.customer.phone
+                  : activeOrder.customer.phone).replace(/[^\d+]/g, "")}`}
                 className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 text-base font-extrabold text-white shadow-sm transition hover:bg-teal-800"
               >
                 <Phone aria-hidden="true" className="h-5 w-5" />
@@ -1418,11 +1431,11 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
                     <dl className="mt-4 flex-1 space-y-3 text-sm text-slate-700">
                       <div className="rounded-xl bg-slate-50 p-3">
                         <dt className="text-xs font-bold text-slate-500">اسم العميل</dt>
-                        {order.customerName ? (
-                          <dd className="mt-1 font-bold text-slate-900">{order.customerName}</dd>
-                        ) : null}
-                        <dd dir="ltr" className="mt-1 text-right font-extrabold text-slate-900">
-                          {order.customerPhone}
+                        <dd className="mt-1 font-bold text-slate-900">
+                          {order.customerName?.trim() ||
+                            order.merchantName ||
+                            order.customer.name ||
+                            "عميل"}
                         </dd>
                       </div>
                       {order.merchantName ? (
