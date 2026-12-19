@@ -391,6 +391,50 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
 
   useEffect(() => {
     let active = true;
+
+    async function setAvailableOnLoad() {
+      try {
+        const response = await fetch("/api/courier/availability", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ isAvailable: true }),
+        });
+        const data: unknown = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          throw new Error(getErrorMessage(data, "تعذر تفعيل حالة التوفر."));
+        }
+        if (
+          !isRecord(data) ||
+          typeof data.isAvailable !== "boolean"
+        ) {
+          throw new Error("استجابة حالة التوفر غير صالحة.");
+        }
+        if (active) {
+          setIsAvailable(data.isAvailable);
+          setError("");
+          void refreshOrders();
+        }
+      } catch (availabilityError) {
+        if (active) {
+          setError(
+            availabilityError instanceof Error
+              ? availabilityError.message
+              : "تعذر تفعيل حالة التوفر.",
+          );
+        }
+      }
+    }
+
+    void setAvailableOnLoad();
+    return () => {
+      active = false;
+    };
+  }, [refreshOrders]);
+
+  useEffect(() => {
+    let active = true;
     let controller: AbortController | null = null;
 
     async function refreshPresence() {
