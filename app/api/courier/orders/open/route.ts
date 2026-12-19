@@ -20,11 +20,6 @@ export async function GET() {
       courierId: null,
       status: { is: { code: "waiting_assignment" } },
     } as const;
-    console.log("Open courier orders filter:", {
-      courierId: access.courier.id,
-      where: openOrdersWhere,
-    });
-
     const orders = await prisma.order.findMany({
       where: openOrdersWhere,
       select: {

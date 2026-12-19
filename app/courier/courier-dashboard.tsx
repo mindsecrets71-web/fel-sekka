@@ -95,10 +95,14 @@ function parseCourierOrder(value: unknown): CourierOrder | null {
     typeof value.createdAt !== "string" ||
     !Number.isFinite(Date.parse(value.createdAt)) ||
     typeof value.customer.name !== "string" ||
-    !(typeof value.customer.phone === "string" || value.customer.phone === null || value.customer.phone === undefined) ||
+    !(value.customer.phone === undefined ||
+      typeof value.customer.phone === "string" ||
+      value.customer.phone === null) ||
     !(typeof value.merchantId === "string" || value.merchantId === null) ||
     !(typeof value.customerName === "string" || value.customerName === null) ||
-    !(typeof value.customerPhone === "string" || value.customerPhone === null) ||
+    !(value.customerPhone === undefined ||
+      typeof value.customerPhone === "string" ||
+      value.customerPhone === null) ||
     !(typeof value.pickupLatitude === "number" || value.pickupLatitude === null) ||
     !(typeof value.pickupLongitude === "number" || value.pickupLongitude === null) ||
     !(typeof value.pickupAreaName === "string" || value.pickupAreaName === null) ||
