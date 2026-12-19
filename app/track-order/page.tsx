@@ -12,7 +12,7 @@ import {
   Clock3,
   MapPin,
   PackageCheck,
-  Scooter,
+  Package,
   Star,
   X,
 } from "lucide-react";
@@ -59,7 +59,7 @@ type TrackedOrder = {
 
 const CUSTOMER_STEP_ICONS = [
   ClipboardCheck,
-  Scooter,
+  Package,
   CheckCircle2,
 ] as const;
 
