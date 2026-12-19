@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
 import {
   Bell,
+  Bike,
   CircleOff,
   LoaderCircle,
   LogOut,
@@ -718,7 +719,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
         <header className="sticky top-2 z-40 flex items-center justify-between gap-3 rounded-2xl bg-teal-950 px-4 py-3 text-white shadow-lg sm:px-5">
           <div className="flex items-center gap-4">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10">
-              <Truck aria-hidden="true" className="h-6 w-6" />
+              <Bike aria-hidden="true" className="h-6 w-6" />
             </span>
             <div className="min-w-0">
               <h1 className="truncate text-base font-black sm:text-lg">{courier.fullName}</h1>
