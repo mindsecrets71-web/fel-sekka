@@ -58,6 +58,16 @@ type ReportReasonCode =
   | "RESCHEDULED"
   | "OTHER";
 
+type FailedCourierOrder = {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  merchantName: string | null;
+  reasonCode: string | null;
+  notes: string | null;
+  createdAt: string;
+};
+
 const reportReasonOptions: { code: ReportReasonCode; label: string }[] = [
   { code: "CUSTOMER_UNREACHABLE", label: "العميل لا يرد" },
   { code: "REFUSED", label: "رفض الاستلام" },
@@ -222,6 +232,15 @@ function getTimeSinceCreated(createdAt: string, now: number) {
   return elapsedMinutes === 0 ? "منذ أقل من دقيقة" : `منذ ${elapsedMinutes} دقيقة`;
 }
 
+function getFailedReasonLabel(reasonCode: string | null, notes: string | null) {
+  if (reasonCode === "CUSTOMER_UNREACHABLE") return "العميل لا يرد";
+  if (reasonCode === "REFUSED") return "رفض الاستلام";
+  if (reasonCode === "WRONG_ADDRESS") return "عنوان خاطئ";
+  if (reasonCode === "RESCHEDULED") return "تأجيل";
+  if (reasonCode === "OTHER") return notes?.trim() || "سبب آخر";
+  return "لم يتم التوصيل";
+}
+
 function getErrorMessage(value: unknown, fallback: string) {
   if (
     typeof value === "object" &&
@@ -258,6 +277,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [reportError, setReportError] = useState("");
   const [reportMessage, setReportMessage] = useState("");
   const [deliveredToday, setDeliveredToday] = useState<number | null>(null);
+  const [failedToday, setFailedToday] = useState<number | null>(null);
+  const [failedOrders, setFailedOrders] = useState<FailedCourierOrder[]>([]);
+  const [isFailedOrdersModalOpen, setIsFailedOrdersModalOpen] = useState(false);
   const [statsError, setStatsError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [notificationPermission, setNotificationPermission] =
@@ -376,11 +398,41 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
       if (
         !isRecord(data) ||
         typeof data.deliveredToday !== "number" ||
-        !Number.isInteger(data.deliveredToday)
+        !Number.isInteger(data.deliveredToday) ||
+        typeof data.failedToday !== "number" ||
+        !Number.isInteger(data.failedToday) ||
+        !Array.isArray(data.failedOrders)
       ) {
         throw new Error("استجابة الإحصائيات غير صالحة.");
       }
+      const nextFailedOrders: FailedCourierOrder[] = [];
+      for (const value of data.failedOrders) {
+        if (
+          !isRecord(value) ||
+          typeof value.id !== "string" ||
+          typeof value.orderNumber !== "string" ||
+          typeof value.customerName !== "string" ||
+          !(typeof value.merchantName === "string" || value.merchantName === null) ||
+          !(typeof value.reasonCode === "string" || value.reasonCode === null) ||
+          !(typeof value.notes === "string" || value.notes === null) ||
+          typeof value.createdAt !== "string" ||
+          !Number.isFinite(Date.parse(value.createdAt))
+        ) {
+          throw new Error("قائمة الطلبات غير صالحة.");
+        }
+        nextFailedOrders.push({
+          id: value.id,
+          orderNumber: value.orderNumber,
+          customerName: value.customerName,
+          merchantName: value.merchantName,
+          reasonCode: value.reasonCode,
+          notes: value.notes,
+          createdAt: value.createdAt,
+        });
+      }
       setDeliveredToday(data.deliveredToday);
+      setFailedToday(data.failedToday);
+      setFailedOrders(nextFailedOrders);
       setStatsError("");
     } catch (loadError) {
       setStatsError(
@@ -731,7 +783,7 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
         result === "DELIVERED" ? "تم تسجيل التوصيل" : "تم تسجيل عدم التوصيل",
       );
       void refreshOrders();
-      if (result === "DELIVERED") void refreshStats();
+      void refreshStats();
     } catch (submitError) {
       setReportError(
         submitError instanceof Error
@@ -879,16 +931,28 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
             ) : null}
           </div>
 
-          <div className="flex min-h-32 items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50 p-4 shadow-sm sm:p-5">
-            <div>
-              <p className="text-sm font-bold text-emerald-800">إنجاز اليوم</p>
-              <p className="mt-1 text-xs text-slate-600">تم توصيلها اليوم</p>
-            </div>
-            <div className="flex items-end gap-2">
-              <span className="text-4xl font-black leading-none text-emerald-800">
-                {deliveredToday ?? "—"}
-              </span>
-              <span className="pb-1 text-sm font-bold text-slate-600">طلب</span>
+          <div className="min-h-32 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 shadow-sm sm:p-5">
+            <p className="text-sm font-bold text-emerald-800">إنجاز اليوم</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-white/80 px-3 py-3 text-center">
+                <p className="text-xs font-bold text-emerald-800">✅ تم التوصيل</p>
+                <p className="mt-1 text-2xl font-black text-emerald-800">
+                  {deliveredToday ?? "—"} <span className="text-xs font-bold text-slate-600">طلب</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFailedOrdersModalOpen(true)}
+                className="rounded-xl border border-red-100 bg-white px-3 py-3 text-center transition hover:bg-red-50"
+              >
+                <p className="text-xs font-bold text-red-700">❌ لم يتم التوصيل</p>
+                <p className="mt-1 text-2xl font-black text-red-700">
+                  {failedToday ?? "—"} <span className="text-xs font-bold text-slate-600">طلب</span>
+                </p>
+                {failedOrders.length > 0 ? (
+                  <span className="mt-1 block text-xs font-bold text-red-600">عرض الطلبات</span>
+                ) : null}
+              </button>
             </div>
             {statsError ? (
               <p role="status" className="mt-3 text-xs font-semibold text-amber-700">{statsError}</p>
@@ -900,6 +964,64 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
           <p role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center font-bold text-emerald-800">
             {reportMessage}
           </p>
+        ) : null}
+
+        {isFailedOrdersModalOpen ? (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="failed-orders-title"
+          >
+            <section className="max-h-[82vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-red-700">إحصائيات اليوم</p>
+                  <h2 id="failed-orders-title" className="mt-1 text-xl font-black text-slate-900">
+                    الطلبات التي لم يتم توصيلها
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsFailedOrdersModalOpen(false)}
+                  className="min-h-10 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700"
+                >
+                  إغلاق
+                </button>
+              </div>
+
+              {failedOrders.length === 0 ? (
+                <p className="mt-5 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm font-bold text-slate-500">
+                  لا توجد طلبات لم يتم توصيلها اليوم.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {failedOrders.map((order) => (
+                    <article key={order.id} className="rounded-xl border border-red-100 bg-red-50/40 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-extrabold text-slate-900">طلب رقم {order.orderNumber}</p>
+                          <p className="mt-1 text-sm font-bold text-slate-700">
+                            {order.merchantName ?? order.customerName}
+                          </p>
+                        </div>
+                        <time className="shrink-0 text-xs font-bold text-slate-500" dateTime={order.createdAt}>
+                          {new Intl.DateTimeFormat("ar-EG", {
+                            timeZone: "Africa/Cairo",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }).format(new Date(order.createdAt))}
+                        </time>
+                      </div>
+                      <p className="mt-3 text-sm font-semibold text-red-800">
+                        السبب: {getFailedReasonLabel(order.reasonCode, order.notes)}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
         ) : null}
 
         {activeOrder ? (
