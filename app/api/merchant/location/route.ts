@@ -1,6 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { isSameOriginRequest } from "@/lib/request-origin";
 
 const locationSchema = z
   .object({
@@ -12,8 +13,7 @@ const locationSchema = z
 
 export async function POST(request: Request) {
   await connection();
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) {
+  if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "مصدر الطلب غير مسموح." }, { status: 403 });
   }
 

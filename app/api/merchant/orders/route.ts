@@ -6,6 +6,7 @@ import { getApprovedAreaFare } from "@/lib/approved-area-fares";
 import { getAreaPairFare } from "@/lib/area-reference-fares";
 import { prisma } from "@/lib/db";
 import { isValidCustomerPhone } from "@/lib/order-validation";
+import { isSameOriginRequest } from "@/lib/request-origin";
 import {
   recordOrderNotification,
   sendNewCourierOrderPush,
@@ -77,8 +78,7 @@ function matchesSubmission(
 
 export async function POST(request: Request) {
   await connection();
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) {
+  if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "مصدر الطلب غير مسموح." }, { status: 403 });
   }
 

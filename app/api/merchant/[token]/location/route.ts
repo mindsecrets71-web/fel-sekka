@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { isSameOriginRequest } from "@/lib/request-origin";
 
 type RouteContext = { params: Promise<{ token: string }> };
 
@@ -22,8 +23,7 @@ function locationResponse(latitude: Prisma.Decimal, longitude: Prisma.Decimal) {
 
 export async function PATCH(request: Request, { params }: RouteContext) {
   await connection();
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) {
+  if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "مصدر الطلب غير مسموح." }, { status: 403 });
   }
 

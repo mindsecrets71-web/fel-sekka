@@ -1,5 +1,8 @@
 import { auth } from "@/auth";
 import { findActiveAdminByEmail } from "@/lib/admin-access";
+import { isSameOriginRequest } from "@/lib/request-origin";
+
+export { isSameOriginRequest };
 
 export async function getCurrentAdmin() {
   const session = await auth();
@@ -10,7 +13,3 @@ export async function getCurrentAdmin() {
   return findActiveAdminByEmail(email);
 }
 
-export function isSameOriginRequest(request: Request) {
-  const origin = request.headers.get("origin");
-  return origin !== null && origin === new URL(request.url).origin;
-}
