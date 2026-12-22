@@ -333,15 +333,9 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
   const [failedOrders, setFailedOrders] = useState<FailedCourierOrder[]>([]);
   const [isFailedOrdersModalOpen, setIsFailedOrdersModalOpen] = useState(false);
   const [statsError, setStatsError] = useState("");
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(0);
   const [notificationPermission, setNotificationPermission] =
-    useState<NotificationPermission | "unsupported">(() =>
-      typeof window === "undefined"
-        ? "default"
-        : "Notification" in window
-          ? Notification.permission
-          : "unsupported",
-    );
+    useState<NotificationPermission | "unsupported">("default");
   const [pushSubscriptionStatus, setPushSubscriptionStatus] = useState<
     "unknown" | "enabling" | "enabled" | "disabled"
   >("unknown");
@@ -493,6 +487,18 @@ export default function CourierDashboard({ courier }: { courier: CourierProfile 
         loadError instanceof Error ? loadError.message : "تعذر تحميل الإحصائيات.",
       );
     }
+  }, []);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setNow(Date.now());
+      setNotificationPermission(
+        "Notification" in window
+          ? Notification.permission
+          : "unsupported",
+      );
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
   }, []);
 
   useEffect(() => {
