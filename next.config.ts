@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
       allowedOrigins: ["fel-sekka-production.up.railway.app"],
+      allowedForwardedHosts: ["fel-sekka-production.up.railway.app"],
     },
   },
   outputFileTracingExcludes: {
