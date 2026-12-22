@@ -73,7 +73,7 @@ async function readError(response: Response, fallback: string) {
 }
 
 function merchantLink(token: string) {
-  return `https://fel-sekka.vercel.app/merchant/${encodeURIComponent(token)}`;
+  return `${window.location.origin}/merchant/${encodeURIComponent(token)}`;
 }
 
 export default function MerchantManager() {

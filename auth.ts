@@ -10,11 +10,18 @@ if (!authSecret) {
   throw new Error("The AUTH_SECRET environment variable is required.");
 }
 
+const authUrl = process.env.AUTH_URL?.trim();
+const authRedirectProxyUrl = authUrl
+  ? new URL("/api/auth", authUrl).toString()
+  : undefined;
+
 const sessionMaxAge = 30 * 24 * 60 * 60;
 const isProduction = process.env.NODE_ENV === "production";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: authSecret,
+  trustHost: true,
+  redirectProxyUrl: authRedirectProxyUrl,
   useSecureCookies: isProduction,
   session: {
     strategy: "jwt",

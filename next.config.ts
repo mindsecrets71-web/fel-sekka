@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   outputFileTracingExcludes: {
     "/api/**": ["./public/**", "./prisma/**/*.map", "**/*.test.*"],
     "/*": ["./public/**", "./prisma/**/*.map", "**/*.test.*"],
