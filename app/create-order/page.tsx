@@ -80,6 +80,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function geolocationErrorMessage(error: GeolocationPositionError) {
+  if (error.code === error.PERMISSION_DENIED) {
+    return "يرجى السماح بالوصول إلى الموقع من إعدادات المتصفح. إذا سبق أن رفضت الإذن، أعد تعيينه من إعدادات الموقع في المتصفح.";
+  }
+  if (error.code === error.POSITION_UNAVAILABLE) {
+    return "خدمة الموقع غير مفعلة على الجهاز";
+  }
+  if (error.code === error.TIMEOUT) {
+    return "انتهت مهلة تحديد الموقع، حاول مرة أخرى";
+  }
+  return "تعذر تحديد موقعك. يمكنك اختيار المنطقة يدويًا.";
+}
+
 function normalizeAreaName(value: string) {
   return value
     .normalize("NFC")
@@ -568,6 +581,39 @@ export default function CreateOrderPage() {
     setFormError("");
   }
 
+  const fallBackToManualArea = useCallback(
+    (kind: LocationKind, message: string) => {
+      locationRequestId.current[kind] += 1;
+      setLocating((current) => (current === kind ? null : current));
+      setOpenAreaPicker(kind);
+      setLocationMessages((current) => ({
+        ...current,
+        [kind]: { kind: "error", text: message },
+      }));
+      setGpsSuggestion((current) => (current?.kind === kind ? null : current));
+      setFormData((current) =>
+        kind === "pickup"
+          ? { ...current, pickupLat: null, pickupLng: null }
+          : { ...current, dropoffLat: null, dropoffLng: null },
+      );
+      setFormError("");
+
+      if (kind === "pickup") {
+        setPickupTouched(true);
+        setPickupMethod("area");
+        setPickupPin(null);
+        setGpsPickupAreaId(null);
+        setIsLocatingPickupPin(false);
+        setPickupPinMessage("");
+      } else {
+        setDropoffTouched(true);
+        setDropoffMethod("area");
+        setGpsDropoffAreaId(null);
+      }
+    },
+    [],
+  );
+
   const locateArea = useCallback(
     (kind: LocationKind) => {
       if (kind === "pickup" && dropoffGpsInUse) {
@@ -590,14 +636,18 @@ export default function CreateOrderPage() {
         }));
         return;
       }
+      if (!window.isSecureContext) {
+        fallBackToManualArea(
+          kind,
+          "تحديد الموقع يتطلب اتصالًا آمنًا (HTTPS). اختر المنطقة يدويًا.",
+        );
+        return;
+      }
       if (!navigator.geolocation) {
-        setLocationMessages((current) => ({
-          ...current,
-          [kind]: {
-            kind: "error",
-            text: "المتصفح لا يدعم تحديد الموقع. اختر المنطقة يدويًا.",
-          },
-        }));
+        fallBackToManualArea(
+          kind,
+          "المتصفح لا يدعم تحديد الموقع. اختر المنطقة يدويًا.",
+        );
         return;
       }
 
@@ -689,22 +739,12 @@ export default function CreateOrderPage() {
         },
         (error) => {
           if (locationRequestId.current[kind] !== requestId) return;
-          const message =
-            error.code === error.PERMISSION_DENIED
-              ? "يرجى السماح للمتصفح بالوصول إلى موقعك."
-              : error.code === error.TIMEOUT
-                ? "انتهت مهلة تحديد الموقع، حاول مرة أخرى."
-                : "تعذر تحديد موقعك. يمكنك اختيار المنطقة يدويًا.";
-          setLocationMessages((current) => ({
-            ...current,
-            [kind]: { kind: "error", text: message },
-          }));
-          setLocating(null);
+          fallBackToManualArea(kind, geolocationErrorMessage(error));
         },
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
       );
     },
-    [areas, dropoffGpsInUse, pickupGpsInUse],
+    [areas, dropoffGpsInUse, fallBackToManualArea, pickupGpsInUse],
   );
 
   function swapAreas() {
@@ -840,6 +880,7 @@ export default function CreateOrderPage() {
     setGpsPickupAreaId(null);
     setPickupPin(null);
     setPickupPinMessage("");
+    setLocationMessages((current) => ({ ...current, pickup: null }));
     setIsLocatingPickupPin(false);
     setGpsSuggestion((current) =>
       current?.kind === "pickup" ? null : current,
@@ -850,9 +891,18 @@ export default function CreateOrderPage() {
       pickupLng: null,
     }));
 
+    if (!window.isSecureContext) {
+      fallBackToManualArea(
+        "pickup",
+        "تحديد الموقع يتطلب اتصالًا آمنًا (HTTPS). اختر المنطقة يدويًا.",
+      );
+      return;
+    }
+
     if (!navigator.geolocation) {
-      setPickupPinMessage(
-        "المتصفح لا يدعم تحديد الموقع. يمكنك المتابعة بدون تحديد الموقع الدقيق.",
+      fallBackToManualArea(
+        "pickup",
+        "المتصفح لا يدعم تحديد الموقع. اختر المنطقة يدويًا.",
       );
       return;
     }
@@ -924,12 +974,7 @@ export default function CreateOrderPage() {
       },
       (error) => {
         if (locationRequestId.current.pickup !== requestId) return;
-        setPickupPinMessage(
-          error.code === error.PERMISSION_DENIED
-            ? "يمكنك المتابعة بدون تحديد الموقع الدقيق، وسنعتمد على المنطقة المختارة."
-            : "تعذر تحديد موقعك. يمكنك المتابعة بالمنطقة المختارة أو المحاولة مرة أخرى.",
-        );
-        setIsLocatingPickupPin(false);
+        fallBackToManualArea("pickup", geolocationErrorMessage(error));
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
     );

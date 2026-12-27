@@ -2,6 +2,17 @@ import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 
 export default auth((request) => {
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (process.env.NODE_ENV === "production" && forwardedProto === "http") {
+    const httpsUrl = request.nextUrl.clone();
+    httpsUrl.protocol = "https:";
+    return NextResponse.redirect(httpsUrl, 308);
+  }
+
   if (request.method === "POST") {
     const origin = request.headers.get("origin");
     if (origin) {
