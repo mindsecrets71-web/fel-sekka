@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { getCurrentAdmin, isSameOriginRequest } from "@/lib/admin-auth";
+import { getActiveCustomerAccess } from "@/lib/customer-session";
 import { prisma } from "@/lib/db";
+
+const noStoreHeaders = { "Cache-Control": "no-store" };
 
 const feedbackSchema = z
   .object({
@@ -10,6 +13,48 @@ const feedbackSchema = z
     message: z.string().trim().min(5).max(2000),
   })
   .strict();
+
+export async function GET() {
+  try {
+    const access = await getActiveCustomerAccess();
+    if (!access.ok) {
+      return NextResponse.json(
+        { error: access.error },
+        { status: access.status, headers: noStoreHeaders },
+      );
+    }
+
+    const feedback = await prisma.feedback.findMany({
+      where: { customerId: access.customer.id },
+      select: {
+        id: true,
+        type: true,
+        message: true,
+        createdAt: true,
+        adminReply: true,
+        repliedAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json(
+      {
+        feedback: feedback.map((entry) => ({
+          ...entry,
+          createdAt: entry.createdAt.toISOString(),
+          repliedAt: entry.repliedAt?.toISOString() ?? null,
+        })),
+      },
+      { headers: noStoreHeaders },
+    );
+  } catch (error) {
+    console.error("Failed to load customer feedback:", error);
+    return NextResponse.json(
+      { error: "تعذر تحميل رسائلك." },
+      { status: 500, headers: noStoreHeaders },
+    );
+  }
+}
 
 export async function POST(request: Request) {
   try {

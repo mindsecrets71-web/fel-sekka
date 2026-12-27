@@ -599,8 +599,8 @@ export default function TrackingManager() {
           </Link>
         </header>
 
-        <section className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_220px_auto_auto]">
-          <label className="relative">
+        <section className="mt-5 grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_220px_auto_auto]">
+          <label className="relative block min-w-0">
             <Search
               className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
@@ -619,7 +619,7 @@ export default function TrackingManager() {
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
             aria-label="تصفية حسب حالة الطلب"
-            className="min-h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+            className="min-h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
           >
             <option value="">كل الحالات</option>
             {visibleStatuses.map(({ code, label }) => (
@@ -633,7 +633,7 @@ export default function TrackingManager() {
             type="button"
             onClick={refreshOrders}
             disabled={isRefreshing}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 text-sm font-bold text-white transition hover:bg-teal-900 disabled:cursor-wait disabled:opacity-70"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 text-sm font-bold text-white transition hover:bg-teal-900 disabled:cursor-wait disabled:opacity-70 xl:w-auto"
           >
             <RefreshCw
               className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
@@ -658,7 +658,7 @@ export default function TrackingManager() {
           </div>
         ) : null}
 
-        <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.18fr)]">
+        <div className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.18fr)]">
           <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-lg font-extrabold text-slate-900">الطلبات</h2>
@@ -679,7 +679,7 @@ export default function TrackingManager() {
                 ) : null}
               </div>
             ) : (
-              <div className="max-h-[72vh] space-y-3 overflow-y-auto pe-1">
+              <div className="max-h-[40dvh] space-y-3 overflow-y-auto overscroll-y-contain pe-1 sm:max-h-[55dvh] xl:max-h-[72vh]">
                 {filteredOrders.map((order) => (
                   <button
                     key={order.id}
@@ -768,7 +768,7 @@ export default function TrackingManager() {
                   </div>
                 </div>
 
-                <div className="mt-5">
+                <div className="mt-5 max-h-[60dvh] touch-pan-y overflow-y-auto overscroll-y-contain pe-1 sm:max-h-[65dvh] xl:max-h-[calc(100vh-18rem)]">
                   {isTimelineLoading ? (
                     <TimelineSkeleton />
                   ) : sortedTimeline.length === 0 ? (
