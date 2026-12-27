@@ -2,16 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Activity,
-  AlertCircle,
-  Clock3,
-  RefreshCw,
-  Search,
-  Truck,
-  UserRound,
-  X,
-} from "lucide-react";
+import { AlertCircle, Clock3, RefreshCw, Search, Truck, UserRound, X } from "lucide-react";
 
 type LastEvent = {
   id: string;
@@ -56,6 +47,7 @@ type TrackingStatusHistory = {
 };
 
 type TrackingEvent = TrackingTimelineEvent | TrackingStatusHistory;
+type ActorType = "customer" | "courier" | "admin" | "system";
 
 const statusLabels: Record<string, string> = {
   received: "تم استلام الطلب",
@@ -116,6 +108,33 @@ const actorLabels: Record<string, string> = {
   ADMIN: "الإدارة",
 };
 
+const actorStyles: Record<ActorType, { card: string; badge: string; marker: string; dot: string }> = {
+  customer: {
+    card: "border-blue-200 bg-blue-50/60",
+    badge: "bg-blue-100 text-blue-900",
+    marker: "border-blue-500 bg-blue-50",
+    dot: "bg-blue-600",
+  },
+  courier: {
+    card: "border-emerald-200 bg-emerald-50/60",
+    badge: "bg-emerald-100 text-emerald-900",
+    marker: "border-emerald-500 bg-emerald-50",
+    dot: "bg-emerald-600",
+  },
+  admin: {
+    card: "border-violet-200 bg-violet-50/60",
+    badge: "bg-violet-100 text-violet-900",
+    marker: "border-violet-500 bg-violet-50",
+    dot: "bg-violet-600",
+  },
+  system: {
+    card: "border-slate-200 bg-slate-50",
+    badge: "bg-slate-200 text-slate-800",
+    marker: "border-slate-400 bg-slate-100",
+    dot: "bg-slate-500",
+  },
+};
+
 const dateFormatter = new Intl.DateTimeFormat("ar-EG", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -165,7 +184,6 @@ function parseTrackingOrder(value: unknown): TrackingOrder {
   ) {
     throw new Error("استجابة تتبع الطلبات غير صالحة.");
   }
-
   return {
     id: value.id,
     orderNumber: value.orderNumber,
@@ -281,12 +299,41 @@ function formatDate(value: string) {
   return Number.isNaN(date.getTime()) ? "—" : dateFormatter.format(date);
 }
 
+function formatRelativeTime(value: string) {
+  const timestamp = new Date(value).getTime();
+  if (Number.isNaN(timestamp)) return "—";
+  const deltaSeconds = Math.round((Date.now() - timestamp) / 1000);
+  if (Math.abs(deltaSeconds) < 45) {
+    return deltaSeconds < 0 ? "بعد لحظات" : "منذ لحظات";
+  }
+
+  const formatUnit = (count: number, singular: string, dual: string, plural: string, general: string) => {
+    const number = relativeNumberFormatter.format(count);
+    if (count === 1) return singular;
+    if (count === 2) return dual;
+    if (count <= 10) return `${number} ${plural}`;
+    return `${number} ${general}`;
+  };
+
+  const seconds = Math.abs(deltaSeconds);
+  const phrase =
+    seconds < 3_600
+      ? formatUnit(Math.max(1, Math.floor(seconds / 60)), "دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة")
+      : seconds < 86_400
+        ? formatUnit(Math.floor(seconds / 3_600), "ساعة واحدة", "ساعتين", "ساعات", "ساعة")
+        : formatUnit(Math.floor(seconds / 86_400), "يوم واحد", "يومين", "أيام", "يوم");
+  return deltaSeconds < 0 ? `بعد ${phrase}` : `منذ ${phrase}`;
+}
+
 function statusLabel(statusCode: string) {
   return statusLabels[statusCode] ?? statusCode;
 }
 
 function statusClassName(statusCode: string) {
-  if (statusCode === "delivered") return "bg-emerald-100 text-emerald-800";
+  if (statusCode === "waiting_assignment" || statusCode === "waiting_courier" || statusCode === "received") {
+    return "bg-slate-100 text-slate-700";
+  }
+  if (statusCode === "delivered") return "bg-green-100 text-green-800";
   if (["cancelled", "rejected", "failed"].includes(statusCode)) {
     return "bg-red-100 text-red-800";
   }
@@ -305,6 +352,10 @@ function eventLabel(event: TrackingEvent) {
     : eventLabels[event.type] ?? event.type;
 }
 
+function eventTypeTag(event: TrackingEvent) {
+  return event.source === "status_history" ? event.status.code : event.type;
+}
+
 function eventActor(event: TrackingEvent) {
   if (event.source === "status_history") {
     return event.admin?.email ?? (event.changedByAdminId ? "الإدارة" : "النظام");
@@ -312,7 +363,7 @@ function eventActor(event: TrackingEvent) {
   return actorLabels[event.actor] ?? event.actor;
 }
 
-function eventActorType(event: TrackingEvent) {
+function eventActorType(event: TrackingEvent): ActorType {
   if (event.source === "status_history") {
     return event.admin || event.changedByAdminId ? "admin" : "system";
   }
@@ -328,73 +379,42 @@ function eventActorType(event: TrackingEvent) {
   }
 }
 
-function eventActorClassName(event: TrackingEvent) {
-  switch (eventActorType(event)) {
-    case "customer":
-      return "border-amber-200 bg-amber-50/70 text-amber-950";
-    case "courier":
-      return "border-blue-200 bg-blue-50/70 text-blue-950";
-    case "admin":
-      return "border-violet-200 bg-violet-50/70 text-violet-950";
-    default:
-      return "border-slate-200 bg-slate-50 text-slate-800";
-  }
-}
-
-function eventActorBadgeClassName(event: TrackingEvent) {
-  switch (eventActorType(event)) {
-    case "customer":
-      return "bg-amber-100 text-amber-900";
-    case "courier":
-      return "bg-blue-100 text-blue-900";
-    case "admin":
-      return "bg-violet-100 text-violet-900";
-    default:
-      return "bg-slate-200 text-slate-800";
-  }
-}
-
 function eventKey(event: TrackingEvent) {
   return `${event.source}:${event.id}`;
 }
 
-function formatRelativeTime(value: string) {
-  const timestamp = new Date(value).getTime();
-  if (Number.isNaN(timestamp)) return "—";
+function TrackingSkeleton() {
+  return (
+    <div className="space-y-3" aria-label="جارٍ تحميل الطلبات">
+      {Array.from({ length: 5 }, (_, index) => (
+        <div key={index} className="animate-pulse rounded-xl border border-slate-200 p-4">
+          <div className="flex justify-between gap-3">
+            <div className="h-4 w-28 rounded bg-slate-200" />
+            <div className="h-6 w-20 rounded-full bg-slate-100" />
+          </div>
+          <div className="mt-4 h-3 w-2/3 rounded bg-slate-100" />
+          <div className="mt-3 h-3 w-1/2 rounded bg-slate-100" />
+          <div className="mt-4 h-3 w-full rounded bg-slate-100" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
-  const deltaSeconds = Math.round((Date.now() - timestamp) / 1000);
-  if (Math.abs(deltaSeconds) < 45) {
-    return deltaSeconds < 0 ? "بعد لحظات" : "منذ لحظات";
-  }
-
-  const formatUnit = (
-    count: number,
-    singular: string,
-    dual: string,
-    plural: string,
-    general: string,
-  ) => {
-    const number = relativeNumberFormatter.format(count);
-    if (count === 1) return `${singular}`;
-    if (count === 2) return dual;
-    if (count >= 3 && count <= 10) return `${number} ${plural}`;
-    return `${number} ${general}`;
-  };
-
-  const absoluteSeconds = Math.abs(deltaSeconds);
-  let phrase: string;
-  if (absoluteSeconds < 60 * 60) {
-    const minutes = Math.max(1, Math.floor(absoluteSeconds / 60));
-    phrase = formatUnit(minutes, "دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة");
-  } else if (absoluteSeconds < 24 * 60 * 60) {
-    const hours = Math.floor(absoluteSeconds / (60 * 60));
-    phrase = formatUnit(hours, "ساعة واحدة", "ساعتين", "ساعات", "ساعة");
-  } else {
-    const days = Math.floor(absoluteSeconds / (24 * 60 * 60));
-    phrase = formatUnit(days, "يوم واحد", "يومين", "أيام", "يوم");
-  }
-
-  return deltaSeconds < 0 ? `بعد ${phrase}` : `منذ ${phrase}`;
+function TimelineSkeleton() {
+  return (
+    <div className="space-y-4" aria-label="جارٍ تحميل الخط الزمني">
+      {Array.from({ length: 4 }, (_, index) => (
+        <div key={index} className="flex gap-3">
+          <div className="mt-1 h-4 w-4 shrink-0 animate-pulse rounded-full bg-slate-200" />
+          <div className="w-full animate-pulse rounded-xl border border-slate-100 p-4">
+            <div className="h-3 w-1/3 rounded bg-slate-200" />
+            <div className="mt-3 h-3 w-2/3 rounded bg-slate-100" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function TrackingManager() {
@@ -405,18 +425,15 @@ export default function TrackingManager() {
   const [statusFilter, setStatusFilter] = useState("");
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isTimelineLoading, setIsTimelineLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [highlightedTimelineIds, setHighlightedTimelineIds] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [newTimelineIds, setNewTimelineIds] = useState<string[]>([]);
+  const [refreshCounter, setRefreshCounter] = useState(0);
   const selectedOrderRef = useRef<TrackingOrder | null>(null);
   const timelineOrderIdRef = useRef<string | null>(null);
   const seenTimelineIdsRef = useRef<Set<string>>(new Set());
   const terminalTimelineLoadedOrderIdRef = useRef<string | null>(null);
-  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const timelineContainerRef = useRef<HTMLDivElement | null>(null);
-  const shouldScrollToNewestRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -427,14 +444,12 @@ export default function TrackingManager() {
       if (requestPending) return;
       requestPending = true;
       controller = new AbortController();
-
       try {
         const response = await fetch("/api/admin/tracking", {
           cache: "no-store",
           signal: controller.signal,
         });
-        const orderPayload = await readResponse(response);
-        const nextOrders = parseTrackingOrders(orderPayload);
+        const nextOrders = parseTrackingOrders(await readResponse(response));
         if (!active) return;
         setOrders(nextOrders);
 
@@ -451,46 +466,34 @@ export default function TrackingManager() {
         if (!selectedIsTerminal && terminalTimelineLoadedOrderIdRef.current === selectedOrderId) {
           terminalTimelineLoadedOrderIdRef.current = null;
         }
-
         const shouldFetchTimeline =
           selectedOrderId !== null &&
           (!selectedIsTerminal ||
             terminalTimelineLoadedOrderIdRef.current !== selectedOrderId);
 
-        if (shouldFetchTimeline) {
+        if (shouldFetchTimeline && selectedOrderId) {
           const timelineResponse = await fetch(
             `/api/admin/tracking?orderId=${encodeURIComponent(selectedOrderId)}`,
             { cache: "no-store", signal: controller.signal },
           );
-          const timelinePayload = await readResponse(timelineResponse);
-          const detail = parseTrackingTimeline(timelinePayload);
+          const detail = parseTrackingTimeline(await readResponse(timelineResponse));
           if (!active) return;
+
           selectedOrderRef.current = detail.order;
           setSelectedOrder(detail.order);
           setTimeline(detail.events);
 
-          const currentTimelineIds = new Set(detail.events.map(eventKey));
+          const currentIds = new Set(detail.events.map(eventKey));
           if (timelineOrderIdRef.current !== selectedOrderId) {
             timelineOrderIdRef.current = selectedOrderId;
-            seenTimelineIdsRef.current = currentTimelineIds;
-            setHighlightedTimelineIds(new Set());
-            shouldScrollToNewestRef.current = true;
+            seenTimelineIdsRef.current = currentIds;
+            setNewTimelineIds([]);
           } else {
-            const newTimelineIds = [...currentTimelineIds].filter(
+            const arrivedIds = [...currentIds].filter(
               (id) => !seenTimelineIdsRef.current.has(id),
             );
-            seenTimelineIdsRef.current = currentTimelineIds;
-            if (newTimelineIds.length > 0) {
-              setHighlightedTimelineIds(new Set(newTimelineIds));
-              shouldScrollToNewestRef.current = true;
-              if (highlightTimeoutRef.current) {
-                clearTimeout(highlightTimeoutRef.current);
-              }
-              highlightTimeoutRef.current = setTimeout(() => {
-                setHighlightedTimelineIds(new Set());
-                highlightTimeoutRef.current = null;
-              }, 2_500);
-            }
+            seenTimelineIdsRef.current = currentIds;
+            setNewTimelineIds(arrivedIds);
           }
 
           if (["delivered", "cancelled", "failed"].includes(detail.order.statusCode)) {
@@ -509,6 +512,7 @@ export default function TrackingManager() {
         requestPending = false;
         if (active) {
           setIsLoading(false);
+          setIsRefreshing(false);
           setIsTimelineLoading(false);
         }
       }
@@ -521,23 +525,7 @@ export default function TrackingManager() {
       controller?.abort();
       window.clearInterval(intervalId);
     };
-  }, [selectedOrderId]);
-
-  useEffect(() => {
-    if (!shouldScrollToNewestRef.current || timeline.length === 0) return;
-    const container = timelineContainerRef.current;
-    if (container) {
-      container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
-    }
-    shouldScrollToNewestRef.current = false;
-  }, [selectedOrderId, timeline]);
-
-  useEffect(
-    () => () => {
-      if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
-    },
-    [],
-  );
+  }, [selectedOrderId, refreshCounter]);
 
   const filteredOrders = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -551,25 +539,21 @@ export default function TrackingManager() {
   }, [orders, search, statusFilter]);
 
   const visibleStatuses = useMemo(() => {
-    const knownCodes = new Set<string>(statusOptions.map(([code]) => code));
-    for (const order of orders) knownCodes.add(order.statusCode);
-    return [...knownCodes].map((code) => ({
+    const statusCodes = new Set<string>(statusOptions.map(([code]) => code));
+    for (const order of orders) statusCodes.add(order.statusCode);
+    return [...statusCodes].map((code) => ({
       code,
       label: statusLabels[code] ?? code,
     }));
   }, [orders]);
 
   function selectOrder(order: TrackingOrder) {
-    if (highlightTimeoutRef.current) {
-      clearTimeout(highlightTimeoutRef.current);
-      highlightTimeoutRef.current = null;
-    }
+    if (selectedOrderId === order.id) return;
     selectedOrderRef.current = order;
     timelineOrderIdRef.current = null;
     seenTimelineIdsRef.current = new Set();
     terminalTimelineLoadedOrderIdRef.current = null;
-    shouldScrollToNewestRef.current = true;
-    setHighlightedTimelineIds(new Set());
+    setNewTimelineIds([]);
     setSelectedOrderId(order.id);
     setSelectedOrder(order);
     setTimeline([]);
@@ -582,11 +566,16 @@ export default function TrackingManager() {
     timelineOrderIdRef.current = null;
     seenTimelineIdsRef.current = new Set();
     terminalTimelineLoadedOrderIdRef.current = null;
-    shouldScrollToNewestRef.current = false;
+    setNewTimelineIds([]);
     setSelectedOrderId(null);
     setSelectedOrder(null);
     setTimeline([]);
     setIsTimelineLoading(false);
+  }
+
+  function refreshOrders() {
+    setIsRefreshing(true);
+    setRefreshCounter((current) => current + 1);
   }
 
   const sortedTimeline = [...timeline].sort(
@@ -595,296 +584,275 @@ export default function TrackingManager() {
   );
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6" dir="rtl">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6" dir="rtl">
       <div className="mx-auto max-w-7xl">
-        <header className="rounded-3xl bg-gradient-to-l from-teal-900 to-teal-700 p-6 text-white shadow-lg sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold text-teal-100">في السكة · لوحة الإدارة</p>
-              <h1 className="mt-2 text-3xl font-extrabold">تتبع الطلبات</h1>
-              <p className="mt-3 max-w-2xl leading-7 text-teal-50">
-                تابع آخر تحديثات الطلبات وافتح أي طلب لمراجعة خطه الزمني الكامل.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-teal-50">
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              تحديث تلقائي كل 3 ثوانٍ
-            </div>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-teal-800">في السكة · لوحة الإدارة</p>
+            <h1 className="mt-1 text-2xl font-extrabold text-slate-950">تتبع الطلبات</h1>
           </div>
-        </header>
-
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/admin"
-            className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 font-bold text-teal-900 transition hover:border-teal-300"
+            className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-teal-300 hover:text-teal-900"
           >
-            العودة إلى لوحة الإدارة
+            لوحة الإدارة
           </Link>
-          <div className="flex items-center gap-2 text-sm text-slate-500" aria-live="polite">
-            <Activity className="h-4 w-4 text-teal-700" aria-hidden="true" />
-            {isLoading ? "جارٍ تحميل الطلبات..." : `${orders.length} طلب في الصفحة`}
+        </header>
+
+        <section className="mt-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_220px_auto_auto]">
+          <label className="relative">
+            <Search
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="ابحث برقم الطلب"
+              aria-label="ابحث برقم الطلب"
+              className="min-h-11 w-full rounded-lg border border-slate-200 bg-white py-2 pe-9 ps-3 text-sm outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+            />
+          </label>
+
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="تصفية حسب حالة الطلب"
+            className="min-h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+          >
+            <option value="">كل الحالات</option>
+            {visibleStatuses.map(({ code, label }) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={refreshOrders}
+            disabled={isRefreshing}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 text-sm font-bold text-white transition hover:bg-teal-900 disabled:cursor-wait disabled:opacity-70"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            تحديث الآن
+          </button>
+
+          <div className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 text-xs font-semibold text-slate-600 sm:col-span-2 xl:col-span-1">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+            تحديث تلقائي كل 3 ثوانٍ
           </div>
-        </div>
+        </section>
 
         {errorMessage ? (
           <div
             role="alert"
-            className="mt-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800"
+            className="mt-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800"
           >
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{errorMessage}</span>
           </div>
         ) : null}
 
-        <div
-          className={`mt-5 grid items-start gap-5 ${
-            selectedOrder ? "xl:grid-cols-[minmax(0,1fr)_390px]" : ""
-          }`}
-        >
-          <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <h2 className="text-lg font-extrabold text-slate-900">أحدث الطلبات</h2>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <label className="relative">
-                  <Search
-                    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="ابحث برقم الطلب"
-                    aria-label="ابحث برقم الطلب"
-                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pe-9 ps-3 text-sm outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100 sm:w-56"
-                  />
-                </label>
-                <select
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                  aria-label="تصفية حسب حالة الطلب"
-                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
-                >
-                  <option value="">كل الحالات</option>
-                  {visibleStatuses.map(({ code, label }) => (
-                    <option key={code} value={code}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+        <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.18fr)]">
+          <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-extrabold text-slate-900">الطلبات</h2>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                {filteredOrders.length}
+              </span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-right text-sm">
-                <thead className="bg-slate-50 text-xs font-bold text-slate-600">
-                  <tr>
-                    <th scope="col" className="px-4 py-3">رقم الطلب</th>
-                    <th scope="col" className="px-4 py-3">العميل</th>
-                    <th scope="col" className="px-4 py-3">المندوب</th>
-                    <th scope="col" className="px-4 py-3">الحالة</th>
-                    <th scope="col" className="px-4 py-3">آخر تحديث</th>
-                    <th scope="col" className="px-4 py-3">آخر حدث</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {isLoading ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
-                        جارٍ تحميل الطلبات...
-                      </td>
-                    </tr>
-                  ) : filteredOrders.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
-                        لا توجد طلبات تطابق البحث أو التصفية.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredOrders.map((order) => (
-                      <tr
-                        key={order.id}
-                        tabIndex={0}
-                        aria-selected={selectedOrderId === order.id}
-                        onClick={() => selectOrder(order)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            selectOrder(order);
-                          }
-                        }}
-                        className={`cursor-pointer outline-none transition hover:bg-teal-50/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 ${
-                          selectedOrderId === order.id ? "bg-teal-50" : ""
-                        }`}
+            {isLoading ? (
+              <TrackingSkeleton />
+            ) : filteredOrders.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 px-4 py-12 text-center">
+                <p className="font-bold text-slate-700">لا توجد طلبات</p>
+                {orders.length > 0 ? (
+                  <p className="mt-1 text-sm text-slate-500">
+                    جرّب تغيير البحث أو الحالة المحددة.
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="max-h-[72vh] space-y-3 overflow-y-auto pe-1">
+                {filteredOrders.map((order) => (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => selectOrder(order)}
+                    aria-pressed={selectedOrderId === order.id}
+                    className={`block w-full rounded-xl border p-4 text-right transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                      selectedOrderId === order.id
+                        ? "border-teal-500 bg-teal-50/70 shadow-sm"
+                        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-extrabold text-teal-950">{order.orderNumber}</span>
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${statusClassName(order.statusCode)}`}
                       >
-                        <td className="whitespace-nowrap px-4 py-4 font-extrabold text-teal-900">
-                          {order.orderNumber}
-                        </td>
-                        <td className="px-4 py-4 font-semibold text-slate-800">
-                          {order.customerName || "—"}
-                        </td>
-                        <td className="px-4 py-4 text-slate-700">
-                          <span className="inline-flex items-center gap-2">
-                            <Truck className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                            {order.courierName || "لم يُسند بعد"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-4">
-                          <span
-                            className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${statusClassName(order.statusCode)}`}
-                          >
-                            {statusLabel(order.statusCode)}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-600">
-                          {formatDate(order.updatedAt)}
-                        </td>
-                        <td className="max-w-64 px-4 py-4 text-slate-600">
-                          <span className="line-clamp-2">
-                            {order.lastEvent?.note ||
-                              (order.lastEvent ? eventLabels[order.lastEvent.type] ?? order.lastEvent.type : "لا توجد أحداث")}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                        {statusLabel(order.statusCode)}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <UserRound className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                        <span className="truncate">{order.customerName || "عميل غير مسجل"}</span>
+                      </span>
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <Truck className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                        <span className="truncate">{order.courierName || "غير معين"}</span>
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex items-center gap-3 border-t border-slate-100 pt-3">
+                      <time
+                        className="shrink-0 whitespace-nowrap text-xs text-slate-500"
+                        dateTime={order.lastEvent?.createdAt ?? order.updatedAt}
+                        title={formatDate(order.lastEvent?.createdAt ?? order.updatedAt)}
+                      >
+                        {formatRelativeTime(order.lastEvent?.createdAt ?? order.updatedAt)}
+                      </time>
+                      <p className="min-w-0 flex-1 truncate text-sm leading-6 text-slate-700">
+                        {order.lastEvent?.note ||
+                          (order.lastEvent
+                            ? eventLabels[order.lastEvent.type] ?? order.lastEvent.type
+                            : "لا توجد أحداث مسجلة")}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
 
-          {selectedOrder ? (
-            <aside
-              aria-label={`الخط الزمني للطلب ${selectedOrder.orderNumber}`}
-              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:sticky xl:top-4"
-            >
-              <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-5">
-                <div>
-                  <p className="text-xs font-bold text-teal-800">الخط الزمني للطلب</p>
-                  <h2 className="mt-1 text-xl font-extrabold text-slate-900">
-                    {selectedOrder.orderNumber}
-                  </h2>
+          <section className="min-h-72 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            {selectedOrder ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                  <div>
+                    <p className="text-xs font-bold text-teal-800">الخط الزمني</p>
+                    <h2 className="mt-1 text-xl font-extrabold text-slate-950">
+                      {selectedOrder.orderNumber}
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {selectedOrder.customerName || "عميل غير مسجل"}
+                      {" · "}
+                      {selectedOrder.courierName || "غير معين"}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      الأقدم أولًا · الأحدث في الأسفل
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${statusClassName(selectedOrder.statusCode)}`}
+                    >
+                      {statusLabel(selectedOrder.statusCode)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={closeTimeline}
+                      aria-label="إلغاء اختيار الطلب"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={closeTimeline}
-                  aria-label="إغلاق الخط الزمني"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
 
-              <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 p-5 text-sm sm:grid-cols-2 xl:grid-cols-1">
-                <div className="flex items-center gap-2 text-slate-700">
-                  <UserRound className="h-4 w-4 text-teal-700" aria-hidden="true" />
-                  <span>{selectedOrder.customerName || "العميل غير مسجل"}</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-700">
-                  <Truck className="h-4 w-4 text-teal-700" aria-hidden="true" />
-                  <span>{selectedOrder.courierName || "لم يُسند إلى مندوب"}</span>
-                </div>
-                <div className="sm:col-span-2 xl:col-span-1">
-                  <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${statusClassName(selectedOrder.statusCode)}`}>
-                    {statusLabel(selectedOrder.statusCode)}
-                  </span>
-                </div>
-              </div>
-
-              <div
-                ref={timelineContainerRef}
-                className="max-h-[65vh] overflow-y-auto p-5"
-              >
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <h3 className="font-extrabold text-slate-900">الأحداث وتغييرات الحالة</h3>
+                <div className="mt-5">
                   {isTimelineLoading ? (
-                    <RefreshCw className="h-4 w-4 animate-spin text-teal-700" aria-label="جارٍ تحديث الخط الزمني" />
-                  ) : null}
-                </div>
-
-                {isTimelineLoading && sortedTimeline.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-500">
-                    جارٍ تحميل الخط الزمني...
-                  </p>
-                ) : sortedTimeline.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-500">
-                    لا توجد أحداث مسجلة لهذا الطلب.
-                  </p>
-                ) : (
-                  <ol className="space-y-0">
-                    {sortedTimeline.map((event, index) => (
-                      <li key={eventKey(event)} className="relative flex gap-3 pb-5 last:pb-0">
-                        {index < sortedTimeline.length - 1 ? (
-                          <span
-                            aria-hidden="true"
-                            className="absolute right-[9px] top-5 h-[calc(100%-12px)] w-px bg-slate-200"
-                          />
-                        ) : null}
-                        <span
-                          className={`relative mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                            eventActorType(event) === "customer"
-                              ? "border-amber-500 bg-amber-50"
-                              : eventActorType(event) === "courier"
-                                ? "border-blue-500 bg-blue-50"
-                                : eventActorType(event) === "admin"
-                                  ? "border-violet-500 bg-violet-50"
-                                  : "border-slate-400 bg-slate-100"
-                          }`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              eventActorType(event) === "customer"
-                                ? "bg-amber-600"
-                                : eventActorType(event) === "courier"
-                                  ? "bg-blue-600"
-                                  : eventActorType(event) === "admin"
-                                    ? "bg-violet-600"
-                                    : "bg-slate-500"
-                            }`}
-                          />
-                        </span>
-                        <div
-                          className={`min-w-0 flex-1 rounded-xl border p-3 transition-colors ${eventActorClassName(event)} ${
-                            highlightedTimelineIds.has(eventKey(event))
-                              ? "animate-pulse ring-2 ring-teal-300"
-                              : ""
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <p className="font-bold">{eventLabel(event)}</p>
-                            <div className="text-left text-[11px] leading-5 text-slate-600">
-                              <time
-                                className="inline-flex items-center gap-1 font-semibold"
-                                dateTime={event.createdAt}
-                                title={formatDate(event.createdAt)}
-                              >
-                                <Clock3 className="h-3 w-3" aria-hidden="true" />
-                                {formatRelativeTime(event.createdAt)}
-                              </time>
-                              <p>{formatDate(event.createdAt)}</p>
-                            </div>
-                          </div>
-                          <p
-                            className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${eventActorBadgeClassName(event)}`}
+                    <TimelineSkeleton />
+                  ) : sortedTimeline.length === 0 ? (
+                    <p className="py-10 text-center text-sm text-slate-500">
+                      لا توجد أحداث مسجلة لهذا الطلب.
+                    </p>
+                  ) : (
+                    <ol className="space-y-0">
+                      {sortedTimeline.map((event, index) => {
+                        const actorStyle = actorStyles[eventActorType(event)];
+                        const isNew = newTimelineIds.includes(eventKey(event));
+                        return (
+                          <li
+                            key={eventKey(event)}
+                            className="relative flex gap-3 pb-5 last:pb-0"
                           >
-                            {eventActor(event)}
-                          </p>
-                          {event.note ? (
-                            <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-white/70 p-3 text-sm leading-6 text-slate-700">
-                              {event.note}
-                            </p>
-                          ) : null}
-                          <p className="mt-1 text-[11px] text-slate-400">
-                            {event.source === "order_event" ? "حدث طلب" : "تغيير حالة"}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
+                            {index < sortedTimeline.length - 1 ? (
+                              <span
+                                aria-hidden="true"
+                                className="absolute right-[9px] top-5 h-[calc(100%-12px)] w-px bg-slate-200"
+                              />
+                            ) : null}
+                            <span
+                              className={`relative mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${actorStyle.marker}`}
+                              aria-hidden="true"
+                            >
+                              <span className={`h-1.5 w-1.5 rounded-full ${actorStyle.dot}`} />
+                            </span>
+                            <div className={`min-w-0 flex-1 rounded-xl border p-4 ${actorStyle.card}`}>
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <p className="font-bold text-slate-900">{eventLabel(event)}</p>
+                                  <span
+                                    className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${actorStyle.badge}`}
+                                  >
+                                    {eventActor(event)}
+                                  </span>
+                                </div>
+                                <div className="text-left text-[11px] leading-5 text-slate-600">
+                                  <time
+                                    className="inline-flex items-center gap-1 font-semibold"
+                                    dateTime={event.createdAt}
+                                    title={formatDate(event.createdAt)}
+                                    aria-label={`${formatRelativeTime(event.createdAt)} · ${formatDate(event.createdAt)}`}
+                                  >
+                                    <Clock3 className="h-3 w-3" aria-hidden="true" />
+                                    {formatRelativeTime(event.createdAt)}
+                                  </time>
+                                </div>
+                              </div>
+                              <div className="mt-3 flex flex-wrap items-start gap-2">
+                                {event.note ? (
+                                  <p className="min-w-0 flex-1 whitespace-pre-wrap break-words rounded-lg bg-white/70 p-3 text-sm leading-6 text-slate-700">
+                                    {event.note}
+                                  </p>
+                                ) : null}
+                                <code
+                                  dir="ltr"
+                                  className="rounded-md bg-white/70 px-2 py-1 font-mono text-[10px] text-slate-500"
+                                >
+                                  {eventTypeTag(event)}
+                                </code>
+                              </div>
+                              {isNew ? (
+                                <span className="mt-3 inline-flex rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-bold text-teal-900">
+                                  جديد
+                                </span>
+                              ) : null}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="flex min-h-64 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
+                <p className="text-sm font-semibold text-slate-500">
+                  {isLoading ? "جارٍ تحميل الطلبات..." : "اختر طلبًا لعرض الخط الزمني"}
+                </p>
               </div>
-            </aside>
-          ) : null}
+            )}
+          </section>
         </div>
       </div>
     </main>
