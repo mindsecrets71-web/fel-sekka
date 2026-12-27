@@ -519,7 +519,7 @@ export default function TrackingManager() {
     };
 
     void load();
-    const intervalId = window.setInterval(() => void load(), 3_000);
+    const intervalId = window.setInterval(() => void load(), 25_000);
     return () => {
       active = false;
       controller?.abort();
@@ -644,7 +644,7 @@ export default function TrackingManager() {
 
           <div className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-slate-50 px-3 text-xs font-semibold text-slate-600 sm:col-span-2 xl:col-span-1">
             <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            تحديث تلقائي كل 3 ثوانٍ
+            تحديث تلقائي كل 25 ثانية
           </div>
         </section>
 
