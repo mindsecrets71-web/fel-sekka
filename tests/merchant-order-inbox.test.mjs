@@ -1,0 +1,19 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildMerchantOrderInboxWhere } from "../lib/merchant-order-inbox.ts";
+
+test("merchant inbox always scopes orders to the requested merchant", () => {
+  const where = buildMerchantOrderInboxWhere("merchant-a", "all", "");
+
+  assert.equal(where.merchantId, "merchant-a");
+});
+
+test("merchant inbox combines status and search with its merchant scope", () => {
+  const where = buildMerchantOrderInboxWhere("merchant-a", "delivered", "ORD-1");
+
+  assert.equal(where.merchantId, "merchant-a");
+  assert.deepEqual(where.status, {
+    is: { code: { in: ["delivered"] } },
+  });
+  assert.equal(where.OR.length, 4);
+});

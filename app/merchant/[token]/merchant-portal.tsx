@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import SearchableSelect, {
   type SearchableSelectOption,
 } from "@/components/SearchableSelect";
+import MerchantOrderInbox from "./merchant-order-inbox";
 
 type MerchantInfo = {
   id: string;
@@ -387,6 +388,8 @@ export default function MerchantPortal({ token }: { token: string }) {
             أدخل بيانات العميل واختر منطقة التسليم لإرسال الطلب.
           </p>
         </motion.header>
+
+        <MerchantOrderInbox token={token} />
 
         <AnimatePresence mode="wait" initial={false}>
           {submission ? (
