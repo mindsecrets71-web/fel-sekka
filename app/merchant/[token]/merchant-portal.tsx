@@ -189,10 +189,13 @@ export default function MerchantPortal({ token }: { token: string }) {
   }
 
   async function saveMerchantLocation(latitude: number, longitude: number) {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
     try {
       const response = await fetch("/api/merchant/location", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           token,
           lat: latitude,
@@ -201,6 +204,9 @@ export default function MerchantPortal({ token }: { token: string }) {
       });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
+        console.error("Merchant pickup location API returned an error.", {
+          status: response.status,
+        });
         throw new Error(
           isRecord(body) && typeof body.error === "string"
             ? body.error
@@ -217,6 +223,7 @@ export default function MerchantPortal({ token }: { token: string }) {
       }
       const savedLatitude = body.pickupLatitude;
       const savedLongitude = body.pickupLongitude;
+      console.info("Merchant pickup location saved.");
       setMerchant((current) =>
         current
           ? {
@@ -228,8 +235,18 @@ export default function MerchantPortal({ token }: { token: string }) {
       );
       setLocationMessage("تم تحديد موقع المحل بنجاح.");
     } catch (error) {
-      setLocationError(error instanceof Error ? error.message : "تعذر حفظ موقع المحل.");
+      console.error("Merchant pickup location save failed.", {
+        errorType: error instanceof Error ? error.name : "unknown",
+      });
+      const message =
+        error instanceof DOMException && error.name === "AbortError"
+          ? "انتهت مهلة الاتصال بالخادم. أعد المحاولة."
+          : error instanceof Error && error.name !== "TypeError"
+            ? error.message
+            : "تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.";
+      setLocationError(`فشل حفظ الموقع: ${message}`);
     } finally {
+      window.clearTimeout(timeoutId);
       setIsSavingLocation(false);
     }
   }
@@ -238,29 +255,42 @@ export default function MerchantPortal({ token }: { token: string }) {
     setLocationError(null);
     setLocationMessage(null);
     if (!navigator.geolocation) {
-      setLocationError("المتصفح لا يدعم تحديد الموقع.");
+      setLocationError("الموقع غير متاح على هذا المتصفح أو الجهاز.");
       return;
     }
 
     setIsSavingLocation(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        void saveMerchantLocation(
-          position.coords.latitude,
-          position.coords.longitude,
-        );
-      },
-      (error) => {
-        const messages: Record<number, string> = {
-          1: "يجب تحديد موقع المحل لإكمال الطلب.",
-          2: "تعذر تحديد الموقع الحالي. حاول مرة أخرى.",
-          3: "انتهت مهلة تحديد الموقع. حاول مرة أخرى.",
-        };
-        setLocationError(messages[error.code] ?? "تعذر تحديد الموقع الحالي.");
-        setIsSavingLocation(false);
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    );
+    console.info("Merchant geolocation request started.");
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          console.info("Merchant geolocation received a position.");
+          void saveMerchantLocation(
+            position.coords.latitude,
+            position.coords.longitude,
+          );
+        },
+        (error) => {
+          const messages: Record<number, string> = {
+            1: "الإذن مرفوض. اسمح للمتصفح بالوصول إلى موقعك ثم أعد المحاولة.",
+            2: "الموقع غير متاح. تحقق من إعدادات الموقع ثم أعد المحاولة.",
+            3: "انتهت مهلة تحديد الموقع. أعد المحاولة.",
+          };
+          console.warn("Merchant geolocation request failed.", {
+            code: error.code,
+          });
+          setLocationError(messages[error.code] ?? "تعذر تحديد الموقع. أعد المحاولة.");
+          setIsSavingLocation(false);
+        },
+        { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 },
+      );
+    } catch (error) {
+      console.warn("Merchant geolocation request could not start.", {
+        errorType: error instanceof Error ? error.name : "unknown",
+      });
+      setLocationError("الموقع غير متاح حاليًا. تحقق من إعدادات المتصفح وأعد المحاولة.");
+      setIsSavingLocation(false);
+    }
   }
 
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
@@ -456,7 +486,30 @@ export default function MerchantPortal({ token }: { token: string }) {
                       <p className="mt-1 text-xs text-gray-500">محددة مسبقًا من إدارة الخدمة</p>
                     </div>
                   </div>
-                  {!hasLocation && (
+                  {hasLocation ? (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                      <p className="text-sm font-bold text-emerald-800">
+                        موقع المحل محدد ✓
+                      </p>
+                      <button
+                        type="button"
+                        onClick={locateMerchant}
+                        disabled={isSavingLocation}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-300 bg-white px-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {isSavingLocation ? (
+                          <LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+                        ) : (
+                          <LocateFixed aria-hidden="true" className="h-4 w-4" />
+                        )}
+                        {isSavingLocation
+                          ? "جارٍ تحديث الموقع..."
+                          : locationError
+                            ? "إعادة المحاولة"
+                            : "تحديث الموقع"}
+                      </button>
+                    </div>
+                  ) : (
                     <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
                       <p className="text-sm font-bold text-amber-900">
                         يرجى تحديد موقع المحل أولاً لإكمال الطلب.
@@ -472,23 +525,11 @@ export default function MerchantPortal({ token }: { token: string }) {
                         ) : (
                           <LocateFixed aria-hidden="true" className="h-5 w-5" />
                         )}
-                        {hasLocation && (
-                          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                            <p className="text-sm font-bold text-emerald-800">
-                              موقع المحل محدد ✓
-                            </p>
-                            <button
-                              type="button"
-                              onClick={locateMerchant}
-                              disabled={isSavingLocation}
-                              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-300 bg-white px-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              <LocateFixed aria-hidden="true" className="h-4 w-4" />
-                              تحديث الموقع
-                            </button>
-                          </div>
-                        )}
-                        {isSavingLocation ? "جارٍ تحديد الموقع وحفظه..." : "تحديد موقع المحل"}
+                        {isSavingLocation
+                          ? "جارٍ تحديد الموقع وحفظه..."
+                          : locationError
+                            ? "إعادة المحاولة"
+                            : "تحديد موقع المحل"}
                       </button>
                     </div>
                   )}
