@@ -118,7 +118,7 @@ function getStatusLabel(status: MerchantOrder["status"]) {
     assigned: "تم التعيين",
     courier_assigned: "تم التعيين",
     picking_up: "تم التعيين",
-    picked_up: "تم التعيين",
+    picked_up: "جاري توصيل الطلب للعميل",
     in_transit: "في الطريق",
     delivering: "في الطريق",
     delivered: "تم التوصيل",
@@ -135,7 +135,7 @@ function getStatusClassName(statusCode: string) {
     return "bg-red-50 text-red-800";
   }
   if (statusCode === "cancelled") return "bg-slate-100 text-slate-700";
-  if (["in_transit", "delivering"].includes(statusCode)) {
+  if (["picked_up", "in_transit", "delivering"].includes(statusCode)) {
     return "bg-sky-50 text-sky-800";
   }
   if (["assigned", "courier_assigned", "picking_up", "picked_up"].includes(statusCode)) {

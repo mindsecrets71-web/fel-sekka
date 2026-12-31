@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
@@ -439,21 +440,29 @@ export default function MerchantPortal({ token }: { token: string }) {
               <p className="mt-4 text-base font-extrabold text-gray-900">
                 أقرب مندوب شحن هيتواصل معاك لاستلام الطلب.
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSubmission(null);
-                  setCustomerPhone("");
-                  setDropoffAreaId(null);
-                  setDropoffQuery("");
-                  setDropoffAddress("");
-                  setSubmitError(null);
-                  idempotencyRef.current = null;
-                }}
-                className="mt-5 min-h-12 rounded-xl bg-teal-700 px-6 text-sm font-extrabold text-white transition hover:bg-teal-800"
-              >
-                طلب جديد
-              </button>
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:justify-center">
+                <Link
+                  href={`/merchant/${encodeURIComponent(token)}/track/${encodeURIComponent(submission.orderNumber)}`}
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl bg-orange-500 px-6 text-sm font-extrabold text-white transition hover:bg-orange-600"
+                >
+                  متابعة الطلب
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmission(null);
+                    setCustomerPhone("");
+                    setDropoffAreaId(null);
+                    setDropoffQuery("");
+                    setDropoffAddress("");
+                    setSubmitError(null);
+                    idempotencyRef.current = null;
+                  }}
+                  className="min-h-12 rounded-xl bg-teal-700 px-6 text-sm font-extrabold text-white transition hover:bg-teal-800"
+                >
+                  طلب جديد
+                </button>
+              </div>
             </motion.section>
           ) : (
             <motion.div

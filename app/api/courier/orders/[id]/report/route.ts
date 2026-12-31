@@ -23,13 +23,6 @@ const reportSchema = z
   })
   .strict()
   .superRefine((report, context) => {
-    if (report.result === "NOT_DELIVERED" && !report.reasonCode) {
-      context.addIssue({
-        code: "custom",
-        path: ["reasonCode"],
-        message: "سبب عدم التوصيل مطلوب.",
-      });
-    }
     if (
       report.result === "NOT_DELIVERED" &&
       report.reasonCode === "OTHER" &&
@@ -47,6 +40,7 @@ type ReportResult =
   | { kind: "reported"; status: { code: string; nameAr: string } }
   | { kind: "not-found" }
   | { kind: "not-owned" }
+  | { kind: "reason-required" }
   | { kind: "closed" }
   | { kind: "invalid-state" }
   | { kind: "report-too-early"; remainingSeconds: number };
@@ -96,6 +90,7 @@ export async function POST(request: Request, context: RouteContext) {
         select: {
           courierId: true,
           assignedAt: true,
+          merchantId: true,
           status: { select: { code: true } },
         },
       });
@@ -108,7 +103,17 @@ export async function POST(request: Request, context: RouteContext) {
           ? { kind: "closed" }
           : { kind: "not-owned" };
       }
-      if (!["assigned", "awaiting_customer"].includes(order.status.code)) {
+      if (
+        report.result === "NOT_DELIVERED" &&
+        !report.reasonCode &&
+        !order.merchantId
+      ) {
+        return { kind: "reason-required" };
+      }
+      const allowedStatuses = order.merchantId
+        ? ["picked_up", "awaiting_customer"]
+        : ["assigned", "awaiting_customer"];
+      if (!allowedStatuses.includes(order.status.code)) {
         return { kind: "invalid-state" };
       }
 
@@ -172,7 +177,9 @@ export async function POST(request: Request, context: RouteContext) {
           note:
             report.result === "DELIVERED"
               ? "تم تأكيد التوصيل بواسطة المندوب."
-              : `لم يتم التوصيل: ${report.reasonCode}.`,
+              : report.reasonCode
+                ? `لم يتم التوصيل: ${report.reasonCode}.`
+                : "لم يتم التوصيل بواسطة المندوب.",
         },
       });
       await transaction.orderEvent.create({
@@ -183,7 +190,7 @@ export async function POST(request: Request, context: RouteContext) {
           actorId: access.courier.id,
           note:
             report.result === "NOT_DELIVERED"
-              ? report.reasonCode ?? null
+              ? report.reasonCode ?? report.notes ?? "لم يتم التوصيل."
               : "تم تأكيد التوصيل بواسطة المندوب.",
         },
       });
@@ -207,6 +214,12 @@ export async function POST(request: Request, context: RouteContext) {
     }
     if (result.kind === "not-owned") {
       return NextResponse.json({ error: "الطلب غير مسند إليك." }, { status: 403 });
+    }
+    if (result.kind === "reason-required") {
+      return NextResponse.json(
+        { error: "سبب عدم التوصيل مطلوب." },
+        { status: 400 },
+      );
     }
     if (result.kind === "closed") {
       return NextResponse.json(

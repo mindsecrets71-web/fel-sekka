@@ -17,3 +17,11 @@ test("merchant inbox combines status and search with its merchant scope", () => 
   });
   assert.equal(where.OR.length, 4);
 });
+
+test("merchant inbox groups pickup and transit statuses as in transit", () => {
+  const where = buildMerchantOrderInboxWhere("merchant-a", "in_transit", "");
+
+  assert.deepEqual(where.status, {
+    is: { code: { in: ["picked_up", "in_transit", "delivering"] } },
+  });
+});
