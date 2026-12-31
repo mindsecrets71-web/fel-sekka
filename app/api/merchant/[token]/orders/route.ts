@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import {
   buildMerchantOrderInboxWhere,
+  getCairoDayStart,
   MERCHANT_ORDER_STATUS_FILTERS,
 } from "@/lib/merchant-order-inbox";
 
@@ -62,27 +63,57 @@ export async function GET(request: Request, { params }: RouteContext) {
       query.data.status,
       query.data.q,
     );
+    const activeOrdersWhere = buildMerchantOrderInboxWhere(
+      merchant.id,
+      "in_progress",
+      "",
+    );
+    const todayStart = getCairoDayStart();
     const skip = (query.data.page - 1) * query.data.pageSize;
-    const [total, orders] = await Promise.all([
-      prisma.order.count({ where }),
-      prisma.order.findMany({
-        where,
-        select: {
-          id: true,
-          orderNumber: true,
-          createdAt: true,
-          customerName: true,
-          customerPhone: true,
-          dropoffAreaName: true,
-          dropoffGovernorateName: true,
-          farePriceEgp: true,
-          status: { select: { code: true, nameAr: true } },
-        },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        skip,
-        take: query.data.pageSize,
-      }),
-    ]);
+    const [
+      total,
+      orders,
+      todayOrders,
+      inProgress,
+      inProgressToday,
+      deliveredToday,
+    ] =
+      await Promise.all([
+        prisma.order.count({ where }),
+        prisma.order.findMany({
+          where,
+          select: {
+            id: true,
+            orderNumber: true,
+            createdAt: true,
+            customerName: true,
+            customerPhone: true,
+            dropoffAreaName: true,
+            dropoffGovernorateName: true,
+            status: { select: { code: true, nameAr: true } },
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip,
+          take: query.data.pageSize,
+        }),
+        prisma.order.count({
+          where: { merchantId: merchant.id, createdAt: { gte: todayStart } },
+        }),
+        prisma.order.count({ where: activeOrdersWhere }),
+        prisma.order.count({
+          where: {
+            ...activeOrdersWhere,
+            createdAt: { gte: todayStart },
+          },
+        }),
+        prisma.order.count({
+          where: {
+            merchantId: merchant.id,
+            courierReportedAt: { gte: todayStart },
+            status: { is: { code: "delivered" } },
+          },
+        }),
+      ]);
 
     return NextResponse.json(
       {
@@ -94,9 +125,9 @@ export async function GET(request: Request, { params }: RouteContext) {
           customerPhone: order.customerPhone,
           dropoffAreaName: order.dropoffAreaName,
           dropoffGovernorateName: order.dropoffGovernorateName,
-          priceEgp: order.farePriceEgp?.toFixed(2) ?? null,
           status: order.status,
         })),
+        stats: { todayOrders, inProgress, inProgressToday, deliveredToday },
         pagination: {
           page: query.data.page,
           pageSize: query.data.pageSize,

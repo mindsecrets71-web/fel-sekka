@@ -5,6 +5,7 @@ export const MERCHANT_ORDER_STATUS_FILTERS = [
   "new",
   "assigned",
   "in_transit",
+  "in_progress",
   "delivered",
   "not_delivered",
   "cancelled",
@@ -28,10 +29,75 @@ const statusCodesByFilter: Record<
     "reviewing",
   ],
   in_transit: ["picked_up", "in_transit", "delivering"],
+  in_progress: [
+    "received",
+    "waiting_assignment",
+    "assigned",
+    "courier_assigned",
+    "picking_up",
+    "picked_up",
+    "in_transit",
+    "delivering",
+    "awaiting_customer",
+    "disputed",
+    "escalated",
+    "reviewing",
+  ],
   delivered: ["delivered"],
   not_delivered: ["failed", "rejected"],
   cancelled: ["cancelled"],
 };
+
+export function getCairoDayStart(now = new Date()): Date {
+  const dateFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const timeFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  const dateParts = Object.fromEntries(
+    dateFormatter
+      .formatToParts(now)
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, Number(part.value)]),
+  );
+  const localMidnightAsUtc = Date.UTC(
+    dateParts.year,
+    dateParts.month - 1,
+    dateParts.day,
+  );
+  let result = localMidnightAsUtc;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const localParts = Object.fromEntries(
+      timeFormatter
+        .formatToParts(new Date(result))
+        .filter((part) => part.type !== "literal")
+        .map((part) => [part.type, Number(part.value)]),
+    );
+    const localTimeAsUtc = Date.UTC(
+      localParts.year,
+      localParts.month - 1,
+      localParts.day,
+      localParts.hour,
+      localParts.minute,
+      localParts.second,
+    );
+    result = localMidnightAsUtc - (localTimeAsUtc - result);
+  }
+
+  return new Date(result);
+}
 
 export function buildMerchantOrderInboxWhere(
   merchantId: string,

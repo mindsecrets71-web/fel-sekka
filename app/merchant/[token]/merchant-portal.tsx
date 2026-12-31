@@ -8,8 +8,13 @@ import {
   LoaderCircle,
   LocateFixed,
   MapPin,
+  PackagePlus,
   Phone,
+  Plus,
+  Sparkles,
   Store,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import SearchableSelect, {
@@ -32,6 +37,7 @@ type FareQuote =
   | { status: "idle" | "loading" | "unavailable" }
   | { status: "available"; priceEgp: string };
 type SubmissionResult = { orderNumber: string };
+type Toast = { message: string; tone: "success" | "error" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -108,6 +114,52 @@ export default function MerchantPortal({ token }: { token: string }) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submission, setSubmission] = useState<SubmissionResult | null>(null);
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
+  const [inboxRefreshSignal, setInboxRefreshSignal] = useState(0);
+
+  function showToast(message: string, tone: Toast["tone"]) {
+    setToast({ message, tone });
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
+  }
+
+  function goToNewOrder() {
+    if (submission) {
+      setSubmission(null);
+      setCustomerPhone("");
+      setDropoffAreaId(null);
+      setDropoffQuery("");
+      setDropoffAddress("");
+      setSubmitError(null);
+      setFareQuote({ status: "idle" });
+      idempotencyRef.current = null;
+    }
+    window.setTimeout(
+      () =>
+        document
+          .getElementById("merchant-order-form")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      0,
+    );
+  }
+
+  useEffect(() => {
+    const updateConnection = () => setIsOnline(navigator.onLine);
+    updateConnection();
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -235,6 +287,7 @@ export default function MerchantPortal({ token }: { token: string }) {
           : current,
       );
       setLocationMessage("تم تحديد موقع المحل بنجاح.");
+      showToast("تم تحديث موقع المحل بنجاح.", "success");
     } catch (error) {
       console.error("Merchant pickup location save failed.", {
         errorType: error instanceof Error ? error.name : "unknown",
@@ -246,6 +299,7 @@ export default function MerchantPortal({ token }: { token: string }) {
             ? error.message
             : "تعذر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة.";
       setLocationError(`فشل حفظ الموقع: ${message}`);
+      showToast(`فشل حفظ الموقع: ${message}`, "error");
     } finally {
       window.clearTimeout(timeoutId);
       setIsSavingLocation(false);
@@ -344,15 +398,27 @@ export default function MerchantPortal({ token }: { token: string }) {
         ) {
           setFareQuote({ status: "available", priceEgp: body.priceEgp });
         }
-        setSubmitError(message);
+        const safeMessage =
+          isRecord(body) && body.code === "FARE_CHANGED"
+            ? "تغيرت تفاصيل التوصيل. راجع بيانات المنطقة وحاول مرة أخرى."
+            : isRecord(body) && body.code === "FARE_UNAVAILABLE"
+              ? "التوصيل غير متاح لهذه المنطقة حاليًا."
+              : message;
+        setSubmitError(safeMessage);
+        showToast(safeMessage, "error");
         return;
       }
       if (!isRecord(body) || typeof body.orderNumber !== "string") {
         throw new Error("استجابة إرسال الطلب غير صالحة.");
       }
       setSubmission({ orderNumber: body.orderNumber });
+      setInboxRefreshSignal((current) => current + 1);
+      showToast("تم إرسال الطلب بنجاح.", "success");
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "تعذر إرسال الطلب.");
+      const message =
+        error instanceof Error ? error.message : "تعذر إرسال الطلب.";
+      setSubmitError(message);
+      showToast(message, "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -401,26 +467,117 @@ export default function MerchantPortal({ token }: { token: string }) {
     merchant.pickupLatitude !== null && merchant.pickupLongitude !== null;
 
   return (
-    <main dir="rtl" className="min-h-screen bg-gray-50 px-4 pb-32 pt-8 text-gray-900 sm:px-6 sm:pt-12">
-      <div className="mx-auto max-w-2xl">
+    <main dir="rtl" className="min-h-screen bg-gradient-to-b from-teal-50/60 via-gray-50 to-white px-4 pb-32 pt-5 text-gray-900 sm:px-6 sm:pt-8">
+      <div className="mx-auto max-w-7xl">
         <motion.header
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-6"
+          className="overflow-hidden rounded-[2rem] bg-gradient-to-l from-teal-950 via-teal-900 to-teal-700 p-5 text-white shadow-xl shadow-teal-950/10 sm:p-8 lg:p-10"
         >
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800">
-            <Store aria-hidden="true" className="h-4 w-4" />
-            بوابة المحلات
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15">
+                <Store aria-hidden="true" className="h-6 w-6" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-teal-100">بوابة المحل</p>
+                <p className="truncate text-lg font-black sm:text-xl">{merchant.name}</p>
+              </div>
+              <span
+                aria-label={
+                  isOnline
+                    ? "اتصال الإنترنت متاح"
+                    : "لا يوجد اتصال بالإنترنت"
+                }
+                className={`mr-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold ${
+                  isOnline
+                    ? "bg-emerald-300/15 text-emerald-100 ring-1 ring-emerald-200/20"
+                    : "bg-red-300/15 text-red-100 ring-1 ring-red-200/20"
+                }`}
+              >
+                {isOnline ? (
+                  <Wifi aria-hidden="true" className="h-3.5 w-3.5" />
+                ) : (
+                  <WifiOff aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                {isOnline ? "متصل" : "غير متصل"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={goToNewOrder}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-black text-teal-900 shadow-sm transition hover:-translate-y-0.5 hover:bg-teal-50"
+            >
+              <PackagePlus aria-hidden="true" className="h-5 w-5" />
+              طلب جديد
+            </button>
           </div>
-          <h1 className="text-3xl font-black tracking-tight text-gray-950 sm:text-4xl">
-            إرسال طلب جديد
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-gray-500">
-            أدخل بيانات العميل واختر منطقة التسليم لإرسال الطلب.
-          </p>
+
+          <div className="mt-8 max-w-3xl">
+            <p className="text-sm font-bold text-teal-100">أهلاً بك في لوحة تحكم</p>
+            <h1 className="mt-1 text-2xl font-black leading-tight sm:text-4xl">
+              {merchant.name} <span aria-hidden="true">👋</span>
+            </h1>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-teal-50/90 sm:text-base">
+              أنشئ طلبات التوصيل، وتابع حالتها، وتواصل مع العميل من مكان واحد.
+            </p>
+          </div>
         </motion.header>
 
-        <MerchantOrderInbox token={token} />
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.06 }}
+          className="my-5 flex flex-col gap-4 rounded-3xl border border-teal-100 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"
+        >
+          <div className="flex items-start gap-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-800">
+              <Sparkles aria-hidden="true" className="h-6 w-6" />
+            </span>
+            <div>
+              <h2 className="text-lg font-black text-gray-950 sm:text-xl">
+                محتاج تبعت طلب توصيل؟
+              </h2>
+              <p className="mt-1 text-sm leading-6 text-gray-600">
+                اكتب بيانات العميل وعنوانه، وفريق التوصيل هيتابع معاك.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={goToNewOrder}
+            className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-800 px-5 text-sm font-extrabold text-white shadow-lg shadow-teal-900/10 transition hover:-translate-y-0.5 hover:bg-teal-900"
+          >
+            <Plus aria-hidden="true" className="h-5 w-5" />
+            ابدأ طلب جديد
+          </button>
+        </motion.section>
+
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(360px,0.9fr)] lg:gap-6">
+          <MerchantOrderInbox
+            token={token}
+            pickupLatitude={merchant.pickupLatitude}
+            pickupLongitude={merchant.pickupLongitude}
+            onToast={showToast}
+            refreshSignal={inboxRefreshSignal}
+          />
+
+          <section aria-labelledby="merchant-new-order-title" className="space-y-4">
+            <div className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
+                  <PackagePlus aria-hidden="true" className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 id="merchant-new-order-title" className="text-xl font-black text-gray-950">
+                    إرسال طلب جديد
+                  </h2>
+                  <p className="mt-1 text-xs text-gray-500">
+                    املأ بيانات العميل ومكان التسليم
+                  </p>
+                </div>
+              </div>
+            </div>
 
         <AnimatePresence mode="wait" initial={false}>
           {submission ? (
@@ -595,6 +752,16 @@ export default function MerchantPortal({ token }: { token: string }) {
                     }}
                     onOpenChange={setIsAreaOpen}
                   />
+                  {dropoffAreaId !== null && fareQuote.status === "loading" && (
+                    <p role="status" className="text-xs font-semibold text-gray-500">
+                      جارٍ التحقق من إمكانية التوصيل للمنطقة...
+                    </p>
+                  )}
+                  {dropoffAreaId !== null && fareQuote.status === "unavailable" && (
+                    <p role="alert" className="text-xs font-semibold text-amber-800">
+                      تعذر التحقق من إمكانية التوصيل حاليًا. أعد اختيار المنطقة للمحاولة.
+                    </p>
+                  )}
 
                   <label htmlFor="merchant-dropoff-address" className="block text-sm font-bold text-gray-800">
                     تفاصيل إضافية لعنوان العميل{" "}
@@ -643,7 +810,32 @@ export default function MerchantPortal({ token }: { token: string }) {
             </motion.div>
           )}
         </AnimatePresence>
+          </section>
+        </div>
       </div>
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={`${toast.tone}-${toast.message}`}
+            initial={{ opacity: 0, y: -12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            role={toast.tone === "error" ? "alert" : "status"}
+            className={`fixed left-4 right-4 top-4 z-50 mx-auto flex max-w-md items-center gap-3 rounded-2xl px-4 py-3 text-sm font-bold shadow-xl sm:left-auto sm:right-6 ${
+              toast.tone === "success"
+                ? "bg-emerald-800 text-white"
+                : "bg-red-800 text-white"
+            }`}
+          >
+            {toast.tone === "success" ? (
+              <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+            ) : (
+              <AlertCircle aria-hidden="true" className="h-5 w-5 shrink-0" />
+            )}
+            {toast.message}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }
